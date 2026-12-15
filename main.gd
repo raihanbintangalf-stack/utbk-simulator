@@ -20,6 +20,7 @@ const STUDENT_NEWS: Array[String] = [
 ]
 
 var day_label: Label
+var clock_label: Label
 var identity_label: Label
 var target_label: Label
 var stamina_value_label: Label
@@ -31,23 +32,21 @@ var stress_bar: ProgressBar
 var money_label: Label
 var score_label: Label
 var target_badge: Label
-var calendar_day_label: Label
-var narrative_label: Label
 var news_label: Label
 var news_clip_container: Control
+var stage_container: Control
 var action_buttons: Array[Button] = []
 var modal_overlay: Control
 var _game_over: bool = false
 var _marquee_needs_reset: bool = false
+var _destination_transition_pending: bool = false
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	size = Vector2(1280, 720)
 	randomize()
 	_build_ui()
 	_update_ui()
-	_set_narrative("Meja belajar sudah siap. Pilih kegiatan hari ini dan jaga fokusmu!")
 
 
 func _build_ui() -> void:
@@ -68,13 +67,14 @@ func _build_ui() -> void:
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.custom_minimum_size.y = 500
 	layout.add_child(stage)
-	_build_study_room(stage)
+	stage_container = stage
+	_build_session_stage()
 	layout.add_child(_build_news_ticker())
 
 
 func _build_hud() -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(0, 125)
+	panel.custom_minimum_size = Vector2(0, 138)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.add_theme_stylebox_override(
 		"panel",
@@ -86,7 +86,7 @@ func _build_hud() -> PanelContainer:
 	panel.add_child(row)
 
 	var profile := VBoxContainer.new()
-	profile.custom_minimum_size.x = 470
+	profile.custom_minimum_size.x = 560
 	profile.size_flags_horizontal = Control.SIZE_FILL
 	profile.add_theme_constant_override("separation", 4)
 	row.add_child(profile)
@@ -108,16 +108,29 @@ func _build_hud() -> PanelContainer:
 	)
 	identity_row.add_child(day_badge)
 	day_label = Label.new()
+	day_label.custom_minimum_size.x = 250
 	day_label.add_theme_font_size_override("font_size", 14)
 	day_label.add_theme_color_override("font_color", Color("#FFFBEB"))
 	day_badge.add_child(day_label)
 
+	var clock_badge := PanelContainer.new()
+	clock_badge.add_theme_stylebox_override(
+		"panel",
+		_panel_style(Color("#1F4E45"), Color("#D6A53B"), 2, 7, 7)
+	)
+	identity_row.add_child(clock_badge)
+	clock_label = Label.new()
+	clock_label.custom_minimum_size.x = 230
+	clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clock_label.add_theme_font_size_override("font_size", 14)
+	clock_label.add_theme_color_override("font_color", Color("#FFFBEB"))
+	clock_badge.add_child(clock_label)
+
 	identity_label = Label.new()
-	identity_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	identity_label.clip_text = true
-	identity_label.add_theme_font_size_override("font_size", 14)
+	identity_label.add_theme_font_size_override("font_size", 13)
 	identity_label.add_theme_color_override("font_color", Color("#3E2723"))
-	identity_row.add_child(identity_label)
+	profile.add_child(identity_label)
 
 	target_label = Label.new()
 	target_label.clip_text = true
@@ -232,219 +245,388 @@ func _build_money_stat() -> PanelContainer:
 	return card
 
 
-func _build_study_room(stage: Control) -> void:
-	var wall := ColorRect.new()
-	wall.color = Color("#FDF6E3")
-	wall.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	wall.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage.add_child(wall)
+func _build_session_stage() -> void:
+	if stage_container == null:
+		return
+	for child in stage_container.get_children():
+		child.free()
+	action_buttons.clear()
 
-	_add_room_block(stage, Vector2(0, 382), Vector2(1280, 153), Color("#C98A58"))
-	_add_room_block(stage, Vector2(0, 382), Vector2(1280, 7), Color("#92400E"))
-	for x in [80, 320, 560, 800, 1040]:
-		_add_room_block(stage, Vector2(x, 390), Vector2(2, 145), Color("#B7794B"))
-
-	_build_window(stage)
-	_build_calendar(stage)
-	_build_books(stage)
-	_build_desk(stage)
-	_build_fan(stage)
-	_build_narrative_card(stage)
-	_build_action_buttons(stage)
+	match GameData.current_session:
+		0:
+			_build_morning_scene(stage_container)
+		1:
+			_build_afternoon_scene(stage_container)
+		_:
+			_build_night_scene(stage_container)
 
 
-func _build_window(stage: Control) -> void:
-	var frame := _room_panel(
-		stage,
-		Vector2(58, 34),
-		Vector2(250, 188),
-		Color("#92400E"),
-		Color("#6B3F24"),
-		4
+func _build_morning_scene(stage: Control) -> void:
+	_add_full_background(stage, Color("#F7D9A5"))
+	var chalkboard := _room_panel(
+		stage, Vector2(70, 38), Vector2(500, 198),
+		Color("#245448"), Color("#6B3F24"), 5
 	)
-	var contents := Control.new()
-	contents.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	frame.add_child(contents)
-	var sky := ColorRect.new()
-	sky.color = Color("#BFDBFE")
-	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	contents.add_child(sky)
+	var board_text := Label.new()
+	board_text.text = "RUANG KELAS\n\nPENALARAN • LITERASI • NUMERASI"
+	board_text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	board_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	board_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	board_text.add_theme_font_size_override("font_size", 21)
+	board_text.add_theme_color_override("font_color", Color("#FFFBEB"))
+	chalkboard.add_child(board_text)
 
-	var sunlight := ColorRect.new()
-	sunlight.color = Color("#FDE68A")
-	sunlight.position = Vector2(150, 16)
-	sunlight.size = Vector2(54, 54)
-	sunlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	contents.add_child(sunlight)
-	_add_room_block(contents, Vector2(117, 0), Vector2(8, 188), Color("#92400E"))
-	_add_room_block(contents, Vector2(0, 88), Vector2(250, 8), Color("#92400E"))
-
-
-func _build_calendar(stage: Control) -> void:
-	var calendar := _room_panel(
-		stage,
-		Vector2(363, 42),
-		Vector2(124, 160),
-		Color("#FFFBEB"),
-		Color("#92400E"),
-		2
+	_room_panel(
+		stage, Vector2(900, 38), Vector2(300, 198),
+		Color("#BFDBFE"), Color("#92400E"), 5
 	)
-	var contents := Control.new()
-	contents.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	calendar.add_child(contents)
-	var heading := Label.new()
-	heading.text = "KALENDER"
-	heading.position = Vector2(10, 8)
-	heading.size = Vector2(102, 24)
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 13)
-	heading.add_theme_color_override("font_color", Color("#3E2723"))
-	contents.add_child(heading)
+	_room_panel(
+		stage, Vector2(1090, 60), Vector2(62, 62),
+		Color("#FDE68A"), Color("#D97736"), 1
+	)
+	_add_room_block(stage, Vector2(1045, 38), Vector2(8, 198), Color("#92400E"))
+	_add_room_block(stage, Vector2(900, 133), Vector2(300, 8), Color("#92400E"))
 
-	calendar_day_label = Label.new()
-	calendar_day_label.position = Vector2(8, 43)
-	calendar_day_label.size = Vector2(108, 78)
-	calendar_day_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	calendar_day_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	calendar_day_label.add_theme_font_size_override("font_size", 25)
-	calendar_day_label.add_theme_color_override("font_color", Color("#C2410C"))
-	contents.add_child(calendar_day_label)
+	var sunbeam := Polygon2D.new()
+	sunbeam.polygon = PackedVector2Array([
+		Vector2(990, 238), Vector2(1200, 238), Vector2(1115, 367), Vector2(1040, 367)
+	])
+	sunbeam.color = Color(1.0, 0.83, 0.45, 0.28)
+	stage.add_child(sunbeam)
 
+	var clock := _room_panel(
+		stage, Vector2(650, 54), Vector2(110, 82),
+		Color("#FFFBEB"), Color("#92400E"), 2
+	)
+	var clock_face := Label.new()
+	clock_face.text = "07:00\n◷"
+	clock_face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	clock_face.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clock_face.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	clock_face.add_theme_font_size_override("font_size", 20)
+	clock_face.add_theme_color_override("font_color", Color("#3E2723"))
+	clock.add_child(clock_face)
 
-func _build_books(stage: Control) -> void:
-	var books := [
-		{"text": "WANGSIT UTBK", "color": Color("#DC6B3F"), "pos": Vector2(320, 238), "size": Vector2(180, 22)},
-		{"text": "PENALARAN UMUM", "color": Color("#256D85"), "pos": Vector2(330, 260), "size": Vector2(188, 22)},
-		{"text": "LITERASI & NUMERASI", "color": Color("#D6A53B"), "pos": Vector2(338, 282), "size": Vector2(196, 22)},
+	_add_room_block(stage, Vector2(0, 310), Vector2(1280, 190), Color("#C98A58"))
+	_add_room_block(stage, Vector2(80, 275), Vector2(450, 18), Color("#A85F32"))
+	_add_room_block(stage, Vector2(105, 293), Vector2(18, 60), Color("#8C4B2B"))
+	_add_room_block(stage, Vector2(487, 293), Vector2(18, 60), Color("#8C4B2B"))
+	_add_room_block(stage, Vector2(620, 280), Vector2(180, 16), Color("#A85F32"))
+	_add_room_block(stage, Vector2(640, 296), Vector2(16, 54), Color("#8C4B2B"))
+	_add_room_block(stage, Vector2(765, 296), Vector2(16, 54), Color("#8C4B2B"))
+
+	var title := Label.new()
+	title.text = "SESI PAGI  •  PILIH KEGIATAN DI KELAS"
+	title.position = Vector2(0, 8)
+	title.size = Vector2(1280, 26)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_color_override("font_color", Color("#5A321E"))
+	stage.add_child(title)
+
+	var actions := [
+		{"text": "SIMAK PELAJARAN\n+10 SKOR TO • +5 FOKUS\n−10 STAMINA", "id": "lesson"},
+		{"text": "DRILLING SOAL DIEM-DIEM\n+16 SKOR TO • −15 STAMINA\n+8 STRESS", "id": "drill"},
+		{"text": "DISKUSI BARENG TEMAN\n+8 SKOR TO • +8 FOKUS\n−5 STRESS", "id": "discussion"},
+		{"text": "TIDUR DI BANGKU BELAKANG\n+25 STAMINA\n−10 STRESS", "id": "nap"},
 	]
-	for book in books:
-		var book_position: Vector2 = book["pos"]
-		var book_size: Vector2 = book["size"]
-		var book_color: Color = book["color"]
-		var panel := _room_panel(
+	_add_choice_row(stage, actions, Callable(self, "_on_morning_action"), 118)
+
+
+func _build_afternoon_scene(stage: Control) -> void:
+	_add_full_background(stage, Color("#F4C982"))
+	_room_panel(
+		stage, Vector2(1030, 38), Vector2(82, 82),
+		Color("#FDE68A"), Color("#D97736"), 1
+	)
+	var skyline := [
+		{"x": 40, "y": 162, "w": 170, "h": 160, "c": Color("#C77C48")},
+		{"x": 245, "y": 122, "w": 140, "h": 200, "c": Color("#AA6545")},
+		{"x": 415, "y": 180, "w": 190, "h": 142, "c": Color("#D29455")},
+		{"x": 680, "y": 142, "w": 165, "h": 180, "c": Color("#B8744A")},
+		{"x": 920, "y": 174, "w": 150, "h": 148, "c": Color("#C77C48")},
+		{"x": 1100, "y": 132, "w": 140, "h": 190, "c": Color("#AA6545")},
+	]
+	for building in skyline:
+		_add_room_block(
 			stage,
-			book_position,
-			book_size,
-			book_color,
-			Color("#6B3F24"),
-			2
+			Vector2(building["x"], building["y"]),
+			Vector2(building["w"], building["h"]),
+			building["c"]
 		)
-		var label := Label.new()
-		label.text = book["text"]
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size", 12)
-		label.add_theme_color_override("font_color", Color("#FFFBEB"))
-		panel.add_child(label)
+	_add_room_block(stage, Vector2(0, 315), Vector2(1280, 185), Color("#625B54"))
+	_add_room_block(stage, Vector2(520, 315), Vector2(240, 185), Color("#514B46"))
+	for x in [80, 300, 980, 1180]:
+		_add_room_block(stage, Vector2(x, 355), Vector2(72, 10), Color("#FDE68A"))
+	for y in [354, 382, 410, 438]:
+		_add_room_block(stage, Vector2(624, y), Vector2(12, 18), Color("#FDE68A"))
+
+	var title := Label.new()
+	title.text = "SIANG-SORE  •  PILIH TUJUAN"
+	title.position = Vector2(0, 24)
+	title.size = Vector2(1280, 30)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 21)
+	title.add_theme_color_override("font_color", Color("#5A321E"))
+	stage.add_child(title)
+
+	var destinations := [
+		{"text": "TAMAN & GYM\n+5 MAX • +10 STAMINA\n+8 FOKUS • −12 STRESS", "id": "park"},
+		{"text": "CAFE & WARKOP BELAJAR\n−Rp 15.000 • +14 SKOR TO\n+10 FOKUS • −8 STRESS", "id": "cafe"},
+		{"text": "BIMBEL INTENSIF\n+18 SKOR TO • −20 STAMINA\n+10 STRESS", "id": "tutoring"},
+		{"text": "KERJA PART-TIME\n+Rp 35.000 • −20 STAMINA\n+8 STRESS", "id": "work"},
+	]
+	_add_choice_row(stage, destinations, Callable(self, "_on_destination_action"), 124)
 
 
-func _build_desk(stage: Control) -> void:
-	_add_room_block(stage, Vector2(250, 314), Vector2(780, 20), Color("#A85F32"))
-	_add_room_block(stage, Vector2(270, 334), Vector2(740, 56), Color("#B96E3D"))
-	_add_room_block(stage, Vector2(292, 390), Vector2(25, 50), Color("#8C4B2B"))
-	_add_room_block(stage, Vector2(962, 390), Vector2(25, 50), Color("#8C4B2B"))
-	_add_room_block(stage, Vector2(270, 387), Vector2(740, 6), Color("#6B3F24"))
+func _build_destination_backdrop(stage: Control, destination: String) -> void:
+	var location_name := ""
+	var ground_color := Color("#8C694A")
+	match destination:
+		"park":
+			location_name = "TAMAN & GYM"
+			_add_full_background(stage, Color("#CDE7B5"))
+			ground_color = Color("#84A96B")
+			for x in [125, 1020]:
+				_add_room_block(stage, Vector2(x, 170), Vector2(18, 210), Color("#76533A"))
+				_room_panel(
+					stage, Vector2(x - 48, 132), Vector2(114, 92),
+					Color("#4E8656"), Color("#76533A"), 2
+				)
+			_add_room_block(stage, Vector2(540, 180), Vector2(12, 150), Color("#4B5563"))
+			_add_room_block(stage, Vector2(710, 180), Vector2(12, 150), Color("#4B5563"))
+			_add_room_block(stage, Vector2(540, 180), Vector2(182, 12), Color("#4B5563"))
+			_add_room_block(stage, Vector2(604, 192), Vector2(12, 108), Color("#D97736"))
+			_add_room_block(stage, Vector2(590, 240), Vector2(40, 10), Color("#D97736"))
+			_add_room_block(stage, Vector2(0, 340), Vector2(1280, 160), ground_color)
+		"cafe":
+			location_name = "CAFE & WARKOP BELAJAR"
+			_add_full_background(stage, Color("#E9C99D"))
+			ground_color = Color("#79543D")
+			_room_panel(
+				stage, Vector2(340, 82), Vector2(600, 235),
+				Color("#A85F32"), Color("#6B3F24"), 4
+			)
+			_room_panel(
+				stage, Vector2(385, 116), Vector2(510, 126),
+				Color("#D6B888"), Color("#6B3F24"), 3
+			)
+			_add_room_block(stage, Vector2(425, 266), Vector2(430, 20), Color("#6B3F24"))
+			_add_room_block(stage, Vector2(470, 286), Vector2(18, 52), Color("#6B3F24"))
+			_add_room_block(stage, Vector2(790, 286), Vector2(18, 52), Color("#6B3F24"))
+			_add_room_block(stage, Vector2(0, 338), Vector2(1280, 162), ground_color)
+		"tutoring":
+			location_name = "RUANG BIMBEL INTENSIF"
+			_add_full_background(stage, Color("#F2DDB5"))
+			ground_color = Color("#C98A58")
+			_room_panel(
+				stage, Vector2(260, 55), Vector2(760, 205),
+				Color("#245448"), Color("#6B3F24"), 5
+			)
+			_add_room_block(stage, Vector2(0, 330), Vector2(1280, 170), ground_color)
+			for x in [150, 490, 830]:
+				_add_room_block(stage, Vector2(x, 285), Vector2(250, 18), Color("#A85F32"))
+				_add_room_block(stage, Vector2(x + 24, 303), Vector2(16, 44), Color("#8C4B2B"))
+				_add_room_block(stage, Vector2(x + 210, 303), Vector2(16, 44), Color("#8C4B2B"))
+		"work":
+			location_name = "TOKO RAMAI DI JALAN SORE"
+			_add_full_background(stage, Color("#E8B16D"))
+			ground_color = Color("#625B54")
+			_room_panel(
+				stage, Vector2(365, 72), Vector2(550, 265),
+				Color("#D9904E"), Color("#6B3F24"), 4
+			)
+			_add_room_block(stage, Vector2(330, 205), Vector2(620, 38), Color("#B34B35"))
+			_add_room_block(stage, Vector2(0, 338), Vector2(1280, 162), ground_color)
+			var shop_sign := Label.new()
+			shop_sign.text = "WARUNG SORE"
+			shop_sign.position = Vector2(490, 104)
+			shop_sign.size = Vector2(300, 45)
+			shop_sign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			shop_sign.add_theme_font_size_override("font_size", 25)
+			shop_sign.add_theme_color_override("font_color", Color("#FFFBEB"))
+			stage.add_child(shop_sign)
+		_:
+			return
+	var location_label := Label.new()
+	location_label.text = "%s — KEGIATAN BERHASIL" % location_name
+	location_label.position = Vector2(0, 14)
+	location_label.size = Vector2(1280, 30)
+	location_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	location_label.add_theme_font_size_override("font_size", 20)
+	location_label.add_theme_color_override("font_color", Color("#3E2723"))
+	stage.add_child(location_label)
+	var ground := ColorRect.new()
+	ground.position = Vector2(0, 340)
+	ground.size = Vector2(1280, 160)
+	ground.color = ground_color
+	ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(ground)
 
 
-func _build_fan(stage: Control) -> void:
-	var fan_head := _room_panel(
-		stage,
-		Vector2(900, 220),
-		Vector2(82, 82),
-		Color("#E7E5E4"),
-		Color("#6B3F24"),
-		2
+func _build_night_scene(stage: Control) -> void:
+	_add_full_background(stage, Color("#192B43"))
+	var window := _room_panel(
+		stage, Vector2(870, 24), Vector2(340, 210),
+		Color("#243C5A"), Color("#6B3F24"), 5
 	)
-	var fan_glyph := Label.new()
-	fan_glyph.text = "✿"
-	fan_glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fan_glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	fan_glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	fan_glyph.add_theme_font_size_override("font_size", 43)
-	fan_glyph.add_theme_color_override("font_color", Color("#256D85"))
-	fan_head.add_child(fan_glyph)
-	_add_room_block(stage, Vector2(938, 300), Vector2(7, 35), Color("#6B3F24"))
-	_add_room_block(stage, Vector2(918, 331), Vector2(48, 8), Color("#6B3F24"))
+	var stars := Label.new()
+	stars.text = "✦       ·    ✧       ·     ✦\n\n    ·       ✦       ·"
+	stars.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stars.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stars.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	stars.add_theme_font_size_override("font_size", 25)
+	stars.add_theme_color_override("font_color", Color("#FDE68A"))
+	window.add_child(stars)
+	_add_room_block(stage, Vector2(0, 340), Vector2(1280, 160), Color("#513B38"))
+	_add_room_block(stage, Vector2(40, 300), Vector2(260, 38), Color("#8B5E4A"))
+	_add_room_block(stage, Vector2(78, 338), Vector2(22, 72), Color("#6B463A"))
+	_add_room_block(stage, Vector2(242, 338), Vector2(22, 72), Color("#6B463A"))
 
-
-func _build_narrative_card(stage: Control) -> void:
-	var card := _room_panel(
-		stage,
-		Vector2(533, 128),
-		Vector2(380, 82),
-		Color("#FFFBEB"),
-		Color("#92400E"),
-		2
+	_room_panel(
+		stage, Vector2(350, 240), Vector2(75, 96),
+		Color("#FDE68A"), Color("#A85F32"), 2
 	)
-	narrative_label = Label.new()
-	narrative_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	narrative_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	narrative_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	narrative_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	narrative_label.add_theme_font_size_override("font_size", 16)
-	narrative_label.add_theme_color_override("font_color", Color("#3E2723"))
-	card.add_child(narrative_label)
+	var lamp_glow := Polygon2D.new()
+	lamp_glow.polygon = PackedVector2Array([
+		Vector2(348, 336), Vector2(430, 336), Vector2(520, 495), Vector2(270, 495)
+	])
+	lamp_glow.color = Color(1.0, 0.79, 0.34, 0.22)
+	stage.add_child(lamp_glow)
 
-	var pulse := create_tween().set_loops()
-	pulse.tween_property(card, "modulate", Color(1, 1, 1, 0.9), 1.1)
-	pulse.tween_property(card, "modulate", Color.WHITE, 1.1)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(center)
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(850, 414)
+	card.add_theme_stylebox_override(
+		"panel",
+		_panel_style(Color("#FFFBEB"), Color("#D97736"), 3, 14, 18)
+	)
+	center.add_child(card)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 10)
+	card.add_child(content)
+	var heading := Label.new()
+	heading.text = "RANGKUMAN HARI INI"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 25)
+	heading.add_theme_color_override("font_color", Color("#3E2723"))
+	content.add_child(heading)
+	var summary := Label.new()
+	summary.text = _daily_summary_text()
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary.custom_minimum_size.y = 250
+	summary.add_theme_font_size_override("font_size", 16)
+	summary.add_theme_color_override("font_color", Color("#3E2723"))
+	content.add_child(summary)
+	var sleep_button := _make_choice_button(
+		"TIDUR & LANJUT HARI BERIKUTNYA (22:00 WIB)\n+30 STAMINA • −10 STRESS",
+		Callable(self, "_on_sleep_next_day"),
+		Vector2(0, 68),
+		Color("#D97736")
+	)
+	content.add_child(sleep_button)
+	action_buttons.append(sleep_button)
 
 
-func _build_action_buttons(stage: Control) -> void:
+func _add_choice_row(
+	stage: Control,
+	choices: Array,
+	callback: Callable,
+	button_height: float
+) -> void:
 	var row := HBoxContainer.new()
 	row.anchor_left = 0.0
 	row.anchor_top = 1.0
 	row.anchor_right = 1.0
 	row.anchor_bottom = 1.0
-	row.offset_left = 28
-	row.offset_top = -96
-	row.offset_right = -28
+	row.offset_left = 24
+	row.offset_top = -button_height - 12
+	row.offset_right = -24
 	row.offset_bottom = -12
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 10)
 	stage.add_child(row)
-
-	var actions := [
-		{
-			"text": "📚  BELAJAR UTBK\n+12–18 SKOR • −15 STAMINA\n+8 STRESS",
-			"callback": Callable(self, "_on_study_pressed"),
-		},
-		{
-			"text": "👟  OLAHRAGA\n+5 MAX • +10 STA/FOKUS\n−12 STRESS",
-			"callback": Callable(self, "_on_sport_pressed"),
-		},
-		{
-			"text": "🛏  ISTIRAHAT\n+45 STAMINA\n−25 STRESS",
-			"callback": Callable(self, "_on_rest_pressed"),
-		},
-		{
-			"text": "🪙  KERJA & TOKO\nKERJA +Rp 30.000\nTOKO TANPA HARI",
-			"callback": Callable(self, "_open_work_shop_modal"),
-		},
-	]
-	for action in actions:
-		var button := Button.new()
-		button.text = action["text"]
-		var action_callback: Callable = action["callback"]
+	for choice in choices:
+		var button := _make_choice_button(
+			choice["text"],
+			callback.bind(choice["id"]),
+			Vector2(0, button_height),
+			Color("#FFFBEB")
+		)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size = Vector2(280, 82)
-		button.add_theme_font_size_override("font_size", 12)
-		button.add_theme_color_override("font_color", Color("#3E2723"))
-		button.add_theme_stylebox_override(
-			"normal",
-			_panel_style(Color("#FFFBEB"), Color("#92400E"), 2, 12, 8)
-		)
-		button.add_theme_stylebox_override(
-			"hover",
-			_panel_style(Color("#FEF3C7"), Color("#92400E"), 2, 12, 8)
-		)
-		button.add_theme_stylebox_override(
-			"pressed",
-			_panel_style(Color("#FDE68A"), Color("#92400E"), 2, 12, 8)
-		)
-		button.pressed.connect(action_callback)
 		row.add_child(button)
 		action_buttons.append(button)
+
+
+func _make_choice_button(
+	button_text: String,
+	callback: Callable,
+	minimum_size: Vector2,
+	fill_color: Color
+) -> Button:
+	var button := Button.new()
+	button.text = button_text
+	button.custom_minimum_size = minimum_size
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_color_override("font_color", Color("#3E2723"))
+	button.add_theme_color_override("font_hover_color", Color("#3E2723"))
+	button.add_theme_stylebox_override(
+		"normal",
+		_panel_style(fill_color, Color("#92400E"), 2, 10, 8)
+	)
+	button.add_theme_stylebox_override(
+		"hover",
+		_panel_style(Color("#FDE68A"), Color("#92400E"), 2, 10, 8)
+	)
+	button.add_theme_stylebox_override(
+		"pressed",
+		_panel_style(Color("#D6A53B"), Color("#92400E"), 2, 10, 8)
+	)
+	button.pressed.connect(callback)
+	return button
+
+
+func _add_full_background(stage: Control, color: Color) -> void:
+	var background := ColorRect.new()
+	background.color = color
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(background)
+
+
+func _daily_summary_text() -> String:
+	var delta: Dictionary = GameData.daily_delta
+	var events: Array = delta.get("events", [])
+	var notes := "Aktivitas: Belum ada catatan."
+	if not events.is_empty():
+		var event_lines := ""
+		for event in events:
+			if not event_lines.is_empty():
+				event_lines += "\n"
+			event_lines += "• " + str(event)
+		notes = "Aktivitas:\n" + event_lines
+	return "Skor TO: %s\nStamina: %s\nMax Stamina: %s\nFokus: %s\nStress: %s\nUang: %s\n\n%s" % [
+		_format_signed(int(delta.get("skor", 0))),
+		_format_signed(int(delta.get("stamina", 0))),
+		_format_signed(int(delta.get("max_stamina", 0))),
+		_format_signed(int(delta.get("fokus", 0))),
+		_format_signed(int(delta.get("stress", 0))),
+		_format_money_delta(int(delta.get("uang", 0))),
+		notes,
+	]
+
+
+func _format_signed(value: int) -> String:
+	var sign_prefix := "+" if value >= 0 else "−"
+	return "%s%d" % [sign_prefix, absi(value)]
+
+
+func _format_money_delta(value: int) -> String:
+	var sign_prefix := "+" if value >= 0 else "−"
+	return "%sRp %s" % [sign_prefix, _format_money(absi(value))]
 
 
 func _build_news_ticker() -> PanelContainer:
@@ -501,14 +683,14 @@ func _build_news_ticker() -> PanelContainer:
 
 func _room_panel(
 	parent: Control,
-	position: Vector2,
+	panel_position: Vector2,
 	panel_size: Vector2,
 	fill: Color,
 	border: Color,
 	border_width: int
 ) -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.position = position
+	panel.position = panel_position
 	panel.size = panel_size
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override(
@@ -519,9 +701,9 @@ func _room_panel(
 	return panel
 
 
-func _add_room_block(parent: Control, position: Vector2, block_size: Vector2, color: Color) -> void:
+func _add_room_block(parent: Control, block_position: Vector2, block_size: Vector2, color: Color) -> void:
 	var block := ColorRect.new()
-	block.position = position
+	block.position = block_position
 	block.size = block_size
 	block.color = color
 	block.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -555,6 +737,9 @@ func _update_ui() -> void:
 		GameData.max_days,
 		remaining,
 	]
+	var session_names: Array[String] = ["SESI PAGI", "SESI SIANG-SORE", "SESI MALAM"]
+	var session_index: int = clampi(GameData.current_session, 0, session_names.size() - 1)
+	clock_label.text = "%s • %s" % [GameData.current_time_str, session_names[session_index]]
 
 	var player_name: String = GameData.player_name.strip_edges()
 	if player_name.is_empty():
@@ -591,10 +776,6 @@ func _update_ui() -> void:
 	else:
 		target_badge.text = "PG\n%d" % GameData.selected_majors[0]["passing_grade"]
 
-	if calendar_day_label != null:
-		calendar_day_label.text = "H-%d\nHARI %d" % [remaining, visible_day]
-
-
 func _format_money(amount: int) -> String:
 	var digits := str(amount)
 	var grouped := ""
@@ -602,11 +783,6 @@ func _format_money(amount: int) -> String:
 		grouped = "." + digits.substr(digits.length() - 3, 3) + grouped
 		digits = digits.substr(0, digits.length() - 3)
 	return digits + grouped
-
-
-func _set_narrative(message: String) -> void:
-	if narrative_label != null:
-		narrative_label.text = message
 
 
 func _set_news(message: String) -> void:
@@ -619,7 +795,6 @@ func _set_news(message: String) -> void:
 		_pick_weighted_news(),
 	]
 	_set_marquee_message(breaking_news)
-	_set_narrative(message)
 
 
 func _process(delta: float) -> void:
@@ -661,162 +836,142 @@ func _pick_weighted_news() -> String:
 	return news_pool[randi_range(0, news_pool.size() - 1)]
 
 
-func _on_study_pressed() -> void:
-	if _game_over:
+func _on_morning_action(action_id: String) -> void:
+	if _game_over or GameData.current_session != 0:
 		return
-	var base_score: int = randi_range(12, 18)
-	var earned_score: int = roundi(float(base_score) * float(GameData.fokus) / 70.0)
-	GameData.skor_tryout += earned_score
-	GameData.stamina -= 15
-	GameData.stress += 8
-	_clamp_stats()
-	_advance_day("Belajar UTBK: Skor Tryout +%d, Stamina -15, Stress +8." % earned_score)
 
-
-func _on_sport_pressed() -> void:
-	if _game_over:
-		return
-	GameData.max_stamina += 5
-	GameData.stamina += 10
-	GameData.fokus += 10
-	GameData.stress -= 12
-	_clamp_stats()
-	_advance_day("Olahraga selesai: Max Stamina +5, Stamina +10, Fokus +10, Stress -12.")
-
-
-func _on_rest_pressed() -> void:
-	if _game_over:
-		return
-	GameData.stamina += 45
-	GameData.stress -= 25
-	_clamp_stats()
-	_advance_day("Istirahat total: Stamina +45 dan Stress -25.")
-
-
-func _open_work_shop_modal() -> void:
-	if _game_over:
-		return
-	_show_modal(
-		"KERJA SAMPINGAN / TOKO BELAJAR",
-		"Pilih cara mengisi hari ini. Kerja menghabiskan satu hari; belanja tidak memajukan hari.",
-		[
-			{
-				"text": "KERJA SAMPINGAN  •  +Rp 30.000, -25 Stamina, +1 hari",
-				"callback": Callable(self, "_do_side_work"),
-			},
-			{
-				"text": "BUKA TOKO BELAJAR",
-				"callback": Callable(self, "_open_shop_modal"),
-			},
-			{"text": "BATAL", "callback": Callable()},
-		]
-	)
-
-
-func _do_side_work() -> void:
-	if _game_over:
-		return
-	GameData.uang_saku += 30000
-	GameData.stamina -= 25
-	_clamp_stats()
-	_advance_day("Kerja sampingan selesai: Uang +Rp 30.000, Stamina -25.")
-
-
-func _open_shop_modal() -> void:
-	_show_modal(
-		"TOKO BELAJAR",
-		"Belanja tidak memajukan hari. Pilih barang sesuai kebutuhanmu.",
-		[
-			{
-				"text": "BUKU LATIHAN  •  Rp 15.000  |  Skor TO +10",
-				"callback": Callable(self, "_purchase_item").bind("book"),
-			},
-			{
-				"text": "BIMBEL INTENSIF  •  Rp 35.000  |  Fokus +15, Skor +5",
-				"callback": Callable(self, "_purchase_item").bind("tutoring"),
-			},
-			{
-				"text": "KOPI HANGAT  •  Rp 5.000  |  Stamina +15, Stress +4",
-				"callback": Callable(self, "_purchase_item").bind("coffee"),
-			},
-			{"text": "KEMBALI", "callback": Callable(self, "_open_work_shop_modal")},
-		]
-	)
-
-
-func _purchase_item(item_id: String) -> void:
-	var cost: int
-	match item_id:
-		"book":
-			cost = 15000
-		"tutoring":
-			cost = 35000
-		"coffee":
-			cost = 5000
+	var score_delta := 0
+	var stamina_delta := 0
+	var focus_delta := 0
+	var stress_delta := 0
+	var message := ""
+	match action_id:
+		"lesson":
+			score_delta = 10
+			stamina_delta = -10
+			focus_delta = 5
+			message = "Simak pelajaran: Skor TO +10, Fokus +5, Stamina -10."
+		"drill":
+			score_delta = 16
+			stamina_delta = -15
+			stress_delta = 8
+			message = "Drilling soal diam-diam: Skor TO +16, Stamina -15, Stress +8."
+		"discussion":
+			score_delta = 8
+			focus_delta = 8
+			stress_delta = -5
+			message = "Diskusi bareng teman: Skor TO +8, Fokus +8, Stress -5."
+		"nap":
+			stamina_delta = 25
+			stress_delta = -10
+			message = "Tidur di bangku belakang: Stamina +25, Stress -10."
 		_:
 			return
 
-	if GameData.uang_saku < cost:
-		_set_news("Uang saku belum cukup untuk membeli barang itu.")
-		_update_ui()
-		return
-
-	GameData.uang_saku -= cost
-	match item_id:
-		"book":
-			GameData.skor_tryout += 10
-			_set_news("Buku latihan baru! Skor Tryout +10. Hari tidak bertambah.")
-		"tutoring":
-			GameData.fokus += 15
-			GameData.skor_tryout += 5
-			_set_news("Sesi bimbel selesai! Fokus +15 dan Skor Tryout +5.")
-		"coffee":
-			GameData.stamina += 15
-			GameData.stress += 4
-			_set_news("Kopi hangat menemani belajar: Stamina +15, Stress +4.")
-	_clamp_stats()
-	_update_ui()
+	GameData.record_daily_change(
+		score_delta, stamina_delta, 0, focus_delta, stress_delta, 0, message
+	)
 	if _is_burnout():
 		_trigger_burnout()
-
-
-func _advance_day(action_message: String) -> void:
-	GameData.current_day += 1
-	var event_message := _roll_daily_event()
-	var full_message := action_message
-	if not event_message.is_empty():
-		full_message += "  " + event_message
-	_clamp_stats()
-	_set_news(full_message)
+		return
+	GameData.current_session = 1
+	GameData.current_time_str = "14:30 WIB"
+	_set_news(message)
 	_update_ui()
+	_build_session_stage()
+
+
+func _on_destination_action(destination: String) -> void:
+	if _game_over or GameData.current_session != 1 or _destination_transition_pending:
+		return
+	if destination == "cafe" and GameData.uang_saku < 15000:
+		_set_news("Uang saku belum cukup untuk belajar di cafe (butuh Rp 15.000).")
+		return
+
+	var score_delta := 0
+	var stamina_delta := 0
+	var max_stamina_delta := 0
+	var focus_delta := 0
+	var stress_delta := 0
+	var money_delta := 0
+	var message := ""
+	match destination:
+		"park":
+			max_stamina_delta = 5
+			stamina_delta = 10
+			focus_delta = 8
+			stress_delta = -12
+			message = "Taman & gym: Max Stamina +5, Stamina +10, Fokus +8, Stress -12."
+		"cafe":
+			score_delta = 14
+			focus_delta = 10
+			stress_delta = -8
+			money_delta = -15000
+			message = "Cafe & warkop belajar: Uang -Rp 15.000, Skor TO +14, Fokus +10, Stress -8."
+		"tutoring":
+			score_delta = 18
+			stamina_delta = -20
+			stress_delta = 10
+			message = "Bimbel intensif: Skor TO +18, Stamina -20, Stress +10."
+		"work":
+			stamina_delta = -20
+			stress_delta = 8
+			money_delta = 35000
+			message = "Kerja part-time: Uang +Rp 35.000, Stamina -20, Stress +8."
+		_:
+			return
+
+	GameData.record_daily_change(
+		score_delta,
+		stamina_delta,
+		max_stamina_delta,
+		focus_delta,
+		stress_delta,
+		money_delta,
+		message
+	)
+	_destination_transition_pending = true
+	_set_news(message)
+	_update_ui()
+	for child in stage_container.get_children():
+		child.free()
+	action_buttons.clear()
+	_build_destination_backdrop(stage_container, destination)
+	await get_tree().create_timer(0.7).timeout
+	_destination_transition_pending = false
+	if not is_inside_tree() or _game_over:
+		return
+	if _is_burnout():
+		_trigger_burnout()
+		return
+	GameData.current_session = 2
+	GameData.current_time_str = "20:30 WIB"
+	_update_ui()
+	_build_session_stage()
+
+
+func _on_sleep_next_day() -> void:
+	if _game_over or GameData.current_session != 2:
+		return
+	if _is_burnout():
+		_trigger_burnout()
+		return
+	GameData.record_daily_change(
+		0, 30, 0, 0, -10, 0, "Tidur malam: Stamina +30, Stress -10."
+	)
+	GameData.current_day += 1
+	GameData.reset_daily_delta()
+	GameData.current_session = 0
+	GameData.current_time_str = "07:00 WIB"
+	_update_ui()
+	_build_session_stage()
 
 	if _is_burnout():
 		_trigger_burnout()
 	elif GameData.current_day > GameData.max_days:
 		_show_endgame()
-
-
-func _roll_daily_event() -> String:
-	var roll := randi_range(0, 99)
-	if roll < 8:
-		GameData.skor_tryout = maxi(0, GameData.skor_tryout - 6)
-		GameData.fokus -= 5
-		return "[EVENT] Mati lampu pas lagi TO: Skor -6, Fokus -5."
-	if roll < 16:
-		GameData.skor_tryout += 8
-		GameData.fokus += 5
-		return "[EVENT] Dapat tips dari grup ambis: Skor +8, Fokus +5."
-	if roll < 23:
-		GameData.stamina -= 8
-		GameData.stress += 4
-		return "[EVENT] Disuruh emak beli gas: Stamina -8, Stress +4."
-	return ""
-
-
-func _clamp_stats() -> void:
-	GameData.stamina = clampi(GameData.stamina, 0, maxi(1, GameData.max_stamina))
-	GameData.fokus = clampi(GameData.fokus, 0, 100)
-	GameData.stress = clampi(GameData.stress, 0, 100)
+	else:
+		_set_news("Hari baru dimulai pukul 07:00 WIB. Semangat menjalani sesi pagi!")
 
 
 func _is_burnout() -> bool:
@@ -827,7 +982,12 @@ func _trigger_burnout() -> void:
 	GameData.current_day += 2
 	GameData.stamina = mini(50, maxi(1, GameData.max_stamina))
 	GameData.stress = 40
+	GameData.current_session = 0
+	GameData.current_time_str = "07:00 WIB"
+	GameData.reset_daily_delta()
+	_destination_transition_pending = false
 	_update_ui()
+	_build_session_stage()
 	_set_news("BURNOUT / SAKIT! Istirahat total selama 2 hari.")
 	_show_modal(
 		"BURNOUT / SAKIT!",
@@ -841,6 +1001,7 @@ func _after_burnout() -> void:
 		_show_endgame()
 	else:
 		_update_ui()
+		_build_session_stage()
 
 
 func _show_endgame() -> void:
@@ -908,7 +1069,7 @@ func _open_majors_modal() -> void:
 	)
 
 
-func _show_modal(title_text: String, body_text: String, actions: Array[Dictionary]) -> void:
+func _show_modal(title_text: String, body_text: String, actions: Array) -> void:
 	if modal_overlay != null and is_instance_valid(modal_overlay):
 		modal_overlay.queue_free()
 

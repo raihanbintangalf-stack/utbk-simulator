@@ -53,7 +53,6 @@ var _form_valid: bool = false
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	size = Vector2(1280, 720)
 	_build_ui()
 
 
