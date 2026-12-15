@@ -8,15 +8,20 @@ extends Control
 # Audio / settings state (used by the SETTINGS pop-up).
 var bgm_volume: float = 0.7
 var sfx_volume: float = 0.8
+var text_speed: int = 2
+var fullscreen_mode: bool = false
+var text_speed_names: Array = ["Lambat", "Normal", "Cepat"]
 
-# Dummy Hall of Fame data for the LEADERBOARD pop-up.
+
+# Data leaderboard (contoh skor peserta UTBK — ditampilkan di pop-up LEADERBOARD).
 var leaderboard_data: Array = [
-	{"rank": 1, "name": "Andi Saputra", "score": 850, "major": "Teknik Informatika"},
-	{"rank": 2, "name": "Budi Wijaya", "score": 790, "major": "Sistem Informasi"},
-	{"rank": 3, "name": "Citra Lestari", "score": 760, "major": "Manajemen Bisnis"},
-	{"rank": 4, "name": "Dedi Kurniawan", "score": 720, "major": "Akuntansi"},
-	{"rank": 5, "name": "Eka Putri", "score": 690, "major": "Ekonomi"},
+	{"rank": 1, "name": "RAIHAN BINTANG", "score": 875, "major": "Teknik Informatika"},
+	{"rank": 2, "name": "SITI RAHMAYANTI", "score": 820, "major": "Sistem Informasi"},
+	{"rank": 3, "name": "DWI CAHYO WIBOWO", "score": 790, "major": "Ilmu Komputer"},
+	{"rank": 4, "name": "PUTRI DEWI LESTARI", "score": 760, "major": "Teknik Elektro"},
+	{"rank": 5, "name": "AGUS SALIM HIDAYAT", "score": 725, "major": "Statistika"},
 ]
+
 
 # --- UI node references -------------------------------------------------------
 var modal_backdrop: ColorRect
@@ -25,9 +30,6 @@ var popup_title: Label
 var btn_tutup: Button
 var popup_vbox: VBoxContainer
 var content_vbox: VBoxContainer
-
-# --- Button tween state -------------------------------------------------------
-# (No position tweening needed — buttons stay locked in VBoxContainer slots.)
 
 # -----------------------------------------------------------------------------
 # Lifecycle
@@ -48,95 +50,87 @@ func _ready() -> void:
 	popup_panel.visible = false
 
 # -----------------------------------------------------------------------------
-# 1. Atmospheric layered background & depth
+# 1. Warm Nusantara background & daylight depth
 # -----------------------------------------------------------------------------
 
 func _build_background() -> void:
-	# Base layer: warm dusk / twilight.
+	# Base layer: warm golden-cream sunlit wall.
 	var base = ColorRect.new()
-	base.color = Color("#1B1528")
+	base.color = Color("#FDF6E3")
 	base.size = Vector2(1280, 720)
 	add_child(base)
 
-	# Subtle diagonal ambient accent strips (warm gold, very faint).
-	var strip_count: int = 5
-	for i in range(strip_count):
-		var strip = ColorRect.new()
-		var c = Color("#FFD166")
-		c.a = 0.035
-		strip.color = c
-		strip.size = Vector2(140, 860)
-		strip.position = Vector2(-70 + (i * 250), -80)
-		strip.rotation = -0.22
-		add_child(strip)
+	# Bottom terracotta / wood accent strip (height 120px at bottom).
+	var wood_strip = ColorRect.new()
+	wood_strip.color = Color("#D97736")
+	wood_strip.size = Vector2(1280, 120)
+	wood_strip.position = Vector2(0, 600)
+	add_child(wood_strip)
 
-	# Vignette overlay: darkened corners so foreground UI pops.
-	var vignette_size: Vector2 = Vector2(460, 460)
-	var corner_positions: Array = [
-		Vector2(0, 0),
-		Vector2(1280 - vignette_size.x, 0),
-		Vector2(0, 720 - vignette_size.y),
-		Vector2(1280 - vignette_size.x, 720 - vignette_size.y),
-	]
-	for pos in corner_positions:
-		var vignette = ColorRect.new()
-		vignette.color = Color(0, 0, 0, 0.55)
-		vignette.size = vignette_size
-		vignette.position = pos
-		add_child(vignette)
+	# Soft sunlight rays / accents in warm gold-amber (opacity 0.35).
+	var ray_count: int = 4
+	for i in range(ray_count):
+		var ray = ColorRect.new()
+		var c = Color("#FDE68A")
+		c.a = 0.35
+		ray.color = c
+		ray.size = Vector2(200, 720)
+		ray.position = Vector2(-100 + (i * 300), 0)
+		ray.rotation = -0.15
+		add_child(ray)
 
 # -----------------------------------------------------------------------------
 # 2. Hero title branding (left side)
 # -----------------------------------------------------------------------------
 
 func _build_title_section() -> void:
-	# Small rounded pill badge above the title.
+	# Small rounded pill badge above the title — Indonesian crimson-red.
 	var badge = Button.new()
 	badge.text = "EDISI SNBT • 100 HARI PERJUANGAN"
 	badge.position = Vector2(70, 190)
 	badge.size = Vector2(320, 34)
 	badge.focus_mode = Control.FOCUS_NONE
 	var badge_sb = StyleBoxFlat.new()
-	badge_sb.bg_color = Color("#FFD166")
+	badge_sb.bg_color = Color("#DC2626")
 	badge_sb.corner_radius_top_left = 17
 	badge_sb.corner_radius_top_right = 17
 	badge_sb.corner_radius_bottom_left = 17
 	badge_sb.corner_radius_bottom_right = 17
 	badge.add_theme_stylebox_override("normal", badge_sb)
 	badge.add_theme_font_size_override("font_size", 14)
-	badge.add_theme_color_override("font_color", Color("#1B1528"))
+	badge.add_theme_color_override("font_color", Color("#FFFFFF"))
 	add_child(badge)
 
-	# Title line 1: PEJUANG UTBK — pure white with drop shadow.
+	# Title line 1: PEJUANG UTBK — deep wood-brown, no shadow.
 	var title_utbk = Label.new()
 	title_utbk.text = "PEJUANG UTBK"
 	title_utbk.position = Vector2(70, 230)
 	title_utbk.size = Vector2(640, 0)
 	title_utbk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_utbk.add_theme_font_size_override("font_size", 56)
-	title_utbk.add_theme_color_override("font_color", Color("#FFFFFF"))
-	title_utbk.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
+	title_utbk.add_theme_color_override("font_color", Color("#3E2723"))
 	add_child(title_utbk)
 
-	# Title line 2: SIMULATOR — warm gold with drop shadow.
+	# Title line 2: SIMULATOR — warm Nusantara gold-amber with white/cream outline.
 	var title_sim = Label.new()
 	title_sim.text = "SIMULATOR"
 	title_sim.position = Vector2(70, 285)
 	title_sim.size = Vector2(640, 0)
 	title_sim.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_sim.add_theme_font_size_override("font_size", 56)
-	title_sim.add_theme_color_override("font_color", Color("#FFD166"))
-	title_sim.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
+	title_sim.add_theme_color_override("font_color", Color("#D97706"))
+	title_sim.add_theme_font_size_override("font_outline_size", 6)
+	title_sim.add_theme_color_override("font_outline_color", Color("#FFFBEB"))
 	add_child(title_sim)
 
-	# Subtitle — soft gray.
+	# Subtitle — warm brown.
 	var subtitle = Label.new()
 	subtitle.text = "Raih Kampus Impianmu Sebelum Waktu Habis"
 	subtitle.position = Vector2(70, 350)
 	subtitle.size = Vector2(640, 0)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	subtitle.add_theme_font_size_override("font_size", 20)
-	subtitle.add_theme_color_override("font_color", Color("#CBD5E1"))
+	subtitle.add_theme_color_override("font_color", Color("#5D4037"))
 	add_child(subtitle)
 
 # -----------------------------------------------------------------------------
@@ -148,8 +142,31 @@ func _build_footer() -> void:
 	footer.text = "v0.1 Alpha • Built with Godot 4"
 	footer.position = Vector2(20, 690)
 	footer.add_theme_font_size_override("font_size", 14)
-	footer.add_theme_color_override("font_color", Color("#64748B"))
+	footer.add_theme_color_override("font_color", Color("#5D4037"))
 	add_child(footer)
+
+# -----------------------------------------------------------------------------
+# Helper: style HSlider track/fill with Nusantara wood/gold palette
+# -----------------------------------------------------------------------------
+
+func _style_hslider(slider: HSlider, fill_color: Color) -> void:
+	# Trough (track) — warm teak brown.
+	var trough = StyleBoxFlat.new()
+	trough.bg_color = Color("#92400E")
+	trough.corner_radius_top_left = 6
+	trough.corner_radius_top_right = 6
+	trough.corner_radius_bottom_left = 6
+	trough.corner_radius_bottom_right = 6
+	slider.add_theme_stylebox_override("trough", trough)
+
+	# Grab (handle) — Nusantara gold or emerald.
+	var grab = StyleBoxFlat.new()
+	grab.bg_color = fill_color
+	grab.corner_radius_top_left = 8
+	grab.corner_radius_top_right = 8
+	grab.corner_radius_bottom_left = 8
+	grab.corner_radius_bottom_right = 8
+	slider.add_theme_stylebox_override("grab", grab)
 
 # -----------------------------------------------------------------------------
 # 3. Tactile game buttons with tween micro-interactions (right side)
@@ -188,65 +205,75 @@ func _create_menu_button(label_text: String, is_primary: bool) -> Button:
 	var sb_hover: StyleBoxFlat
 
 	if is_primary:
-		# PLAY — vibrant emerald primary CTA.
+		# PLAY — vibrant tropical emerald primary CTA with bottom shadow border.
 		sb_normal = StyleBoxFlat.new()
-		sb_normal.bg_color = Color("#10B981")
+		sb_normal.bg_color = Color("#16A34A")
 		sb_normal.corner_radius_top_left = 14
 		sb_normal.corner_radius_top_right = 14
 		sb_normal.corner_radius_bottom_left = 14
 		sb_normal.corner_radius_bottom_right = 14
+		sb_normal.border_width_top = 0
+		sb_normal.border_width_right = 0
+		sb_normal.border_width_bottom = 4
+		sb_normal.border_width_left = 0
+		sb_normal.border_color = Color("#15803D")
 		btn.add_theme_stylebox_override("normal", sb_normal)
 
 		sb_hover = StyleBoxFlat.new()
-		sb_hover.bg_color = Color("#34D399")
+		sb_hover.bg_color = Color("#22C55E")
 		sb_hover.corner_radius_top_left = 14
 		sb_hover.corner_radius_top_right = 14
 		sb_hover.corner_radius_bottom_left = 14
 		sb_hover.corner_radius_bottom_right = 14
+		sb_hover.border_width_top = 0
+		sb_hover.border_width_right = 0
+		sb_hover.border_width_bottom = 4
+		sb_hover.border_width_left = 0
+		sb_hover.border_color = Color("#15803D")
 		btn.add_theme_stylebox_override("hover", sb_hover)
 
 		btn.add_theme_font_size_override("font_size", 20)
-		btn.add_theme_color_override("font_color", Color("#1B1528"))
-		btn.add_theme_color_override("font_color_hover", Color("#1B1528"))
+		btn.add_theme_color_override("font_color", Color("#FFFFFF"))
+		btn.add_theme_color_override("font_color_hover", Color("#FFFFFF"))
 	else:
-		# Glassmorphic dark cards for the other 3 buttons.
+		# Nusantara wooden / parchment cards for the other 3 buttons.
 		sb_normal = StyleBoxFlat.new()
-		sb_normal.bg_color = Color(0.12, 0.14, 0.22, 0.9)
+		sb_normal.bg_color = Color("#FFFBEB")
 		sb_normal.corner_radius_top_left = 14
 		sb_normal.corner_radius_top_right = 14
 		sb_normal.corner_radius_bottom_left = 14
 		sb_normal.corner_radius_bottom_right = 14
-		sb_normal.border_width_top = 2
-		sb_normal.border_width_right = 2
-		sb_normal.border_width_bottom = 2
-		sb_normal.border_width_left = 2
-		sb_normal.border_color = Color("#334155")
+		sb_normal.border_width_top = 3
+		sb_normal.border_width_right = 3
+		sb_normal.border_width_bottom = 3
+		sb_normal.border_width_left = 3
+		sb_normal.border_color = Color("#B45309")
 		btn.add_theme_stylebox_override("normal", sb_normal)
 
 		sb_hover = StyleBoxFlat.new()
-		sb_hover.bg_color = Color(0.12, 0.14, 0.22, 0.9)
+		sb_hover.bg_color = Color("#FEF3C7")
 		sb_hover.corner_radius_top_left = 14
 		sb_hover.corner_radius_top_right = 14
 		sb_hover.corner_radius_bottom_left = 14
 		sb_hover.corner_radius_bottom_right = 14
-		sb_hover.border_width_top = 2
-		sb_hover.border_width_right = 2
-		sb_hover.border_width_bottom = 2
-		sb_hover.border_width_left = 2
-		sb_hover.border_color = Color("#FFD166")
+		sb_hover.border_width_top = 3
+		sb_hover.border_width_right = 3
+		sb_hover.border_width_bottom = 3
+		sb_hover.border_width_left = 3
+		sb_hover.border_color = Color("#B45309")
 		btn.add_theme_stylebox_override("hover", sb_hover)
 
 		btn.add_theme_font_size_override("font_size", 18)
-		btn.add_theme_color_override("font_color", Color("#FFFFFF"))
-		btn.add_theme_color_override("font_color_hover", Color("#FFD166"))
+		btn.add_theme_color_override("font_color", Color("#3E2723"))
+		btn.add_theme_color_override("font_color_hover", Color("#3E2723"))
 
 	# Hover: brighten modulate + tween border colors (no position/scale changes —
 	# buttons stay 100% locked in their VBoxContainer slots).
 	btn.mouse_entered.connect(func() -> void:
 		var tween = create_tween()
-		tween.tween_property(btn, "modulate", Color(1.12, 1.12, 1.12, 1.0), 0.15)
-		tween.tween_property(sb_normal, "border_color", Color("#FFD166"), 0.15)
-		tween.tween_property(sb_hover, "border_color", Color("#FFD166"), 0.15)
+		tween.tween_property(btn, "modulate", Color(1.1, 1.1, 1.1, 1.0), 0.15)
+		tween.tween_property(sb_normal, "border_color", Color("#B45309"), 0.15)
+		tween.tween_property(sb_hover, "border_color", Color("#B45309"), 0.15)
 		tween.set_ease(Tween.EASE_OUT)
 	)
 
@@ -254,8 +281,8 @@ func _create_menu_button(label_text: String, is_primary: bool) -> Button:
 	btn.mouse_exited.connect(func() -> void:
 		var tween = create_tween()
 		tween.tween_property(btn, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.15)
-		tween.tween_property(sb_normal, "border_color", Color("#334155"), 0.15)
-		tween.tween_property(sb_hover, "border_color", Color("#FFD166"), 0.15)
+		tween.tween_property(sb_normal, "border_color", Color("#B45309"), 0.15)
+		tween.tween_property(sb_hover, "border_color", Color("#B45309"), 0.15)
 		tween.set_ease(Tween.EASE_OUT)
 	)
 
@@ -284,9 +311,10 @@ func _build_popup() -> void:
 	var viewport_size: Vector2 = get_viewport_rect().size
 	var popup_size: Vector2 = Vector2(680, 460)
 
-	# Full-screen dimmed backdrop.
+	# Full-screen warm amber backdrop.
 	modal_backdrop = ColorRect.new()
-	modal_backdrop.color = Color(0, 0, 0, 0.72)
+	modal_backdrop.color = Color("#D97736")
+	modal_backdrop.color.a = 0.45
 	modal_backdrop.size = viewport_size
 	modal_backdrop.visible = false
 	modal_backdrop.mouse_filter = MOUSE_FILTER_STOP
@@ -296,19 +324,19 @@ func _build_popup() -> void:
 	)
 	add_child(modal_backdrop)
 
-	# Centered modal panel: dark slate, rounded 18px, 2px gold border.
+	# Centered modal panel: warm parchment, rounded 18px, 4px teak-wood border.
 	popup_panel = PanelContainer.new()
 	var sb_popup = StyleBoxFlat.new()
-	sb_popup.bg_color = Color("#1E293B")
+	sb_popup.bg_color = Color("#FFFBEB")
 	sb_popup.corner_radius_top_left = 18
 	sb_popup.corner_radius_top_right = 18
 	sb_popup.corner_radius_bottom_left = 18
 	sb_popup.corner_radius_bottom_right = 18
-	sb_popup.border_width_top = 2
-	sb_popup.border_width_right = 2
-	sb_popup.border_width_bottom = 2
-	sb_popup.border_width_left = 2
-	sb_popup.border_color = Color("#FFD166")
+	sb_popup.border_width_top = 4
+	sb_popup.border_width_right = 4
+	sb_popup.border_width_bottom = 4
+	sb_popup.border_width_left = 4
+	sb_popup.border_color = Color("#92400E")
 	popup_panel.add_theme_stylebox_override("panel", sb_popup)
 	popup_panel.size = popup_size
 	popup_panel.position = (viewport_size - popup_size) / 2
@@ -335,7 +363,7 @@ func _build_popup() -> void:
 
 	popup_title = Label.new()
 	popup_title.add_theme_font_size_override("font_size", 22)
-	popup_title.add_theme_color_override("font_color", Color("#FFD166"))
+	popup_title.add_theme_color_override("font_color", Color("#3E2723"))
 	# Let the title take available horizontal space so the X stays on the right.
 	popup_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_hbox.add_child(popup_title)
@@ -346,20 +374,20 @@ func _build_popup() -> void:
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(hide_popup)
 	var close_sb = StyleBoxFlat.new()
-	close_sb.bg_color = Color(0, 0, 0, 0)
+	close_sb.bg_color = Color("#DC2626")
 	close_sb.corner_radius_top_left = 16
 	close_sb.corner_radius_top_right = 16
 	close_sb.corner_radius_bottom_left = 16
 	close_sb.corner_radius_bottom_right = 16
 	close_btn.add_theme_stylebox_override("normal", close_sb)
 	close_btn.add_theme_font_size_override("font_size", 20)
-	close_btn.add_theme_color_override("font_color", Color("#CBD5E1"))
+	close_btn.add_theme_color_override("font_color", Color("#FFFFFF"))
 	header_hbox.add_child(close_btn)
 	popup_vbox.add_child(header_hbox)
 
 	# --- Thin horizontal divider ---
 	var divider = ColorRect.new()
-	divider.color = Color("#334155")
+	divider.color = Color("#B45309")
 	divider.custom_minimum_size = Vector2(0, 2)
 	popup_vbox.add_child(divider)
 
@@ -369,27 +397,22 @@ func _build_popup() -> void:
 	content_scroll.focus_mode = Control.FOCUS_NONE
 
 	content_vbox = VBoxContainer.new()
-	content_vbox.add_theme_constant_override("separation", 12)
+	content_vbox.add_theme_constant_override("separation", 18)
 	content_scroll.add_child(content_vbox)
 	popup_vbox.add_child(content_scroll)
 
-	# --- Bottom TUTUP button ---
+	# --- Bottom TUTUP button (red/amber) ---
 	btn_tutup = Button.new()
 	btn_tutup.text = "TUTUP"
 	btn_tutup.custom_minimum_size = Vector2(120, 40)
 	btn_tutup.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	btn_tutup.pressed.connect(hide_popup)
 	var tutup_sb = StyleBoxFlat.new()
-	tutup_sb.bg_color = Color(0.12, 0.14, 0.22, 0.9)
+	tutup_sb.bg_color = Color("#DC2626")
 	tutup_sb.corner_radius_top_left = 10
 	tutup_sb.corner_radius_top_right = 10
 	tutup_sb.corner_radius_bottom_left = 10
 	tutup_sb.corner_radius_bottom_right = 10
-	tutup_sb.border_width_top = 1
-	tutup_sb.border_width_right = 1
-	tutup_sb.border_width_bottom = 1
-	tutup_sb.border_width_left = 1
-	tutup_sb.border_color = Color("#334155")
 	btn_tutup.add_theme_stylebox_override("normal", tutup_sb)
 	btn_tutup.add_theme_font_size_override("font_size", 16)
 	btn_tutup.add_theme_color_override("font_color", Color("#FFFFFF"))
@@ -427,116 +450,225 @@ func hide_popup() -> void:
 # -----------------------------------------------------------------------------
 
 func _popup_leaderboard() -> void:
+	# Column widths for perfect vertical alignment.
+	var col_widths: Array = [95, 185, 115, 215]
+	var col_alignments: Array = [HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_LEFT]
+
 	# Header row: RankBadge | PlayerName | ScoreTag | ProdiLabel
 	var header_row = HBoxContainer.new()
-	header_row.add_theme_constant_override("separation", 20)
+	header_row.add_theme_constant_override("separation", 0)
 
-	var rank_col = Label.new()
-	rank_col.text = "PERINGKAT"
-	rank_col.add_theme_font_size_override("font_size", 13)
-	rank_col.add_theme_color_override("font_color", Color("#94A3B8"))
-	header_row.add_child(rank_col)
-
-	var name_col = Label.new()
-	name_col.text = "NAMA PESERTA"
-	name_col.add_theme_font_size_override("font_size", 13)
-	name_col.add_theme_color_override("font_color", Color("#94A3B8"))
-	header_row.add_child(name_col)
-
-	var score_col = Label.new()
-	score_col.text = "SKOR UTBK"
-	score_col.add_theme_font_size_override("font_size", 13)
-	score_col.add_theme_color_override("font_color", Color("#94A3B8"))
-	header_row.add_child(score_col)
-
-	var major_col = Label.new()
-	major_col.text = "PRODI DITERIMA"
-	major_col.add_theme_font_size_override("font_size", 13)
-	major_col.add_theme_color_override("font_color", Color("#94A3B8"))
-	header_row.add_child(major_col)
+	var header_texts: Array = ["PERINGKAT", "NAMA PESERTA", "SKOR UTBK", "PRODI DITERIMA"]
+	for i in range(4):
+		var col = Label.new()
+		col.text = header_texts[i]
+		col.add_theme_font_size_override("font_size", 13)
+		col.add_theme_color_override("font_color", Color("#5D4037"))
+		col.custom_minimum_size = Vector2(col_widths[i], 0)
+		col.horizontal_alignment = col_alignments[i]
+		col.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		header_row.add_child(col)
 	content_vbox.add_child(header_row)
 
 	# Thin divider under the header row.
 	var h_div = ColorRect.new()
-	h_div.color = Color("#334155")
+	h_div.color = Color("#B45309")
 	h_div.custom_minimum_size = Vector2(0, 1)
 	content_vbox.add_child(h_div)
 
 	# One HBoxContainer per leaderboard row — texts never overlap.
 	for entry in leaderboard_data:
 		var row = HBoxContainer.new()
-		row.add_theme_constant_override("separation", 20)
+		row.add_theme_constant_override("separation", 0)
 
-		var rank_lbl = Label.new()
-		rank_lbl.text = str(entry["rank"])
-		rank_lbl.add_theme_font_size_override("font_size", 16)
-		rank_lbl.add_theme_color_override("font_color", Color("#FFD166"))
-		row.add_child(rank_lbl)
+		var col_data: Array = [
+			str(entry["rank"]),
+			entry["name"],
+			str(entry["score"]),
+			entry["major"],
+		]
+		var col_colors: Array = [Color("#D97706"), Color("#3E2723"), Color("#3E2723"), Color("#3E2723")]
 
-		var name_lbl = Label.new()
-		name_lbl.text = entry["name"]
-		name_lbl.add_theme_font_size_override("font_size", 16)
-		name_lbl.add_theme_color_override("font_color", Color("#FFFFFF"))
-		row.add_child(name_lbl)
-
-		var score_lbl = Label.new()
-		score_lbl.text = str(entry["score"])
-		score_lbl.add_theme_font_size_override("font_size", 16)
-		score_lbl.add_theme_color_override("font_color", Color("#FFFFFF"))
-		row.add_child(score_lbl)
-
-		var major_lbl = Label.new()
-		major_lbl.text = entry["major"]
-		major_lbl.add_theme_font_size_override("font_size", 16)
-		major_lbl.add_theme_color_override("font_color", Color("#FFFFFF"))
-		row.add_child(major_lbl)
+		for i in range(4):
+			var col_lbl = Label.new()
+			col_lbl.text = col_data[i]
+			col_lbl.add_theme_font_size_override("font_size", 16)
+			col_lbl.add_theme_color_override("font_color", col_colors[i])
+			col_lbl.custom_minimum_size = Vector2(col_widths[i], 0)
+			col_lbl.horizontal_alignment = col_alignments[i]
+			col_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			row.add_child(col_lbl)
 
 		content_vbox.add_child(row)
 
 func _popup_settings() -> void:
-	# --- BGM volume ---
-	var lbl_bgm = Label.new()
-	lbl_bgm.text = "Volume BGM"
-	lbl_bgm.add_theme_font_size_override("font_size", 17)
-	lbl_bgm.add_theme_color_override("font_color", Color("#FFFFFF"))
-	content_vbox.add_child(lbl_bgm)
+	# --- Row 1: BGM Volume ---
+	_make_settings_row("Volume Musik (BGM)", 0, 100, 1, 80, Color("#D97706"), _on_bgm_changed)
 
-	var sld_bgm = HSlider.new()
-	sld_bgm.custom_minimum_size = Vector2(0, 24)
-	sld_bgm.min = 0
-	sld_bgm.max = 100
-	sld_bgm.value = bgm_volume * 100
-	sld_bgm.value_changed.connect(func(val: float) -> void:
-		bgm_volume = val / 100.0
-		print("Volume BGM: %d" % int(bgm_volume * 100))
-	)
-	content_vbox.add_child(sld_bgm)
+	# --- Row 2: SFX Volume ---
+	_make_settings_row("Volume Efek Suara (SFX)", 0, 100, 1, 90, Color("#D97706"), _on_sfx_changed)
 
-	# --- SFX volume ---
-	var lbl_sfx = Label.new()
-	lbl_sfx.text = "Volume SFX"
-	lbl_sfx.add_theme_font_size_override("font_size", 17)
-	lbl_sfx.add_theme_color_override("font_color", Color("#FFFFFF"))
-	content_vbox.add_child(lbl_sfx)
+	# --- Row 3: Text Speed ---
+	var text_row = HBoxContainer.new()
+	text_row.add_theme_constant_override("separation", 12)
 
-	var sld_sfx = HSlider.new()
-	sld_sfx.custom_minimum_size = Vector2(0, 24)
-	sld_sfx.min = 0
-	sld_sfx.max = 100
-	sld_sfx.value = sfx_volume * 100
-	sld_sfx.value_changed.connect(func(val: float) -> void:
-		sfx_volume = val / 100.0
-		print("Volume SFX: %d" % int(sfx_volume * 100))
-	)
-	content_vbox.add_child(sld_sfx)
+	var lbl_ts = Label.new()
+	lbl_ts.text = "Kecepatan Teks Cerita"
+	lbl_ts.custom_minimum_size = Vector2(210, 0)
+	lbl_ts.add_theme_font_size_override("font_size", 16)
+	lbl_ts.add_theme_color_override("font_color", Color("#3E2723"))
+	text_row.add_child(lbl_ts)
 
-	# --- Reset Data button ---
+	var sld_ts = HSlider.new()
+	sld_ts.min_value = 1
+	sld_ts.max_value = 3
+	sld_ts.step = 1
+	sld_ts.value = float(text_speed)
+	sld_ts.custom_minimum_size = Vector2(240, 24)
+	_style_hslider(sld_ts, Color("#16A34A"))
+	text_row.add_child(sld_ts)
+
+	var lbl_ts_status = Label.new()
+	lbl_ts_status.add_theme_font_size_override("font_size", 16)
+	lbl_ts_status.add_theme_color_override("font_color", Color("#5D4037"))
+	text_row.add_child(lbl_ts_status)
+
+	sld_ts.value_changed.connect(_on_text_speed_changed.bind(lbl_ts_status))
+	_on_text_speed_changed.call(float(text_speed), lbl_ts_status)
+
+	content_vbox.add_child(text_row)
+
+	# --- Row 4: Display Mode ---
+	var disp_row = HBoxContainer.new()
+	disp_row.add_theme_constant_override("separation", 12)
+
+	var lbl_disp = Label.new()
+	lbl_disp.text = "Mode Layar"
+	lbl_disp.custom_minimum_size = Vector2(210, 0)
+	lbl_disp.add_theme_font_size_override("font_size", 16)
+	lbl_disp.add_theme_color_override("font_color", Color("#3E2723"))
+	disp_row.add_child(lbl_disp)
+
+	var chk_fullscreen = CheckButton.new()
+	chk_fullscreen.text = "Fullscreen"
+	chk_fullscreen.button_pressed = fullscreen_mode
+	chk_fullscreen.add_theme_font_size_override("font_size", 16)
+	chk_fullscreen.add_theme_color_override("font_color", Color("#3E2723"))
+	disp_row.add_child(chk_fullscreen)
+
+	chk_fullscreen.toggled.connect(_on_fullscreen_toggled)
+
+	content_vbox.add_child(disp_row)
+
+	# --- Row 5: Reset Data Leaderboard ---
+	var reset_row = HBoxContainer.new()
+	reset_row.add_theme_constant_override("separation", 12)
+
+	var lbl_reset = Label.new()
+	lbl_reset.text = "Reset Data"
+	lbl_reset.custom_minimum_size = Vector2(210, 0)
+	lbl_reset.add_theme_font_size_override("font_size", 16)
+	lbl_reset.add_theme_color_override("font_color", Color("#3E2723"))
+	reset_row.add_child(lbl_reset)
+
 	var btn_reset = Button.new()
-	btn_reset.text = "Reset Data"
-	btn_reset.custom_minimum_size = Vector2(160, 38)
-	btn_reset.horizontal_size_flags = Control.SIZE_SHRINK_CENTER
-	btn_reset.pressed.connect(_on_reset_data_pressed)
-	content_vbox.add_child(btn_reset)
+	btn_reset.text = "Reset Data Leaderboard"
+	btn_reset.custom_minimum_size = Vector2(240, 40)
+	var reset_sb = StyleBoxFlat.new()
+	reset_sb.bg_color = Color("#DC2626")
+	reset_sb.corner_radius_top_left = 10
+	reset_sb.corner_radius_top_right = 10
+	reset_sb.corner_radius_bottom_left = 10
+	reset_sb.corner_radius_bottom_right = 10
+	btn_reset.add_theme_stylebox_override("normal", reset_sb)
+	btn_reset.add_theme_font_size_override("font_size", 16)
+	btn_reset.add_theme_color_override("font_color", Color("#FFFFFF"))
+	reset_row.add_child(btn_reset)
+
+	var lbl_reset_confirm = Label.new()
+	lbl_reset_confirm.add_theme_font_size_override("font_size", 16)
+	lbl_reset_confirm.add_theme_color_override("font_color", Color("#16A34A"))
+	lbl_reset_confirm.visible = false
+	reset_row.add_child(lbl_reset_confirm)
+
+	btn_reset.pressed.connect(_on_reset_pressed.bind(chk_fullscreen, lbl_reset_confirm))
+
+	content_vbox.add_child(reset_row)
+
+
+func _make_settings_row(label_text: String, min_val: float, max_val: float, step_val: float, start_val: float, fill_color: Color, value_label_func: Callable) -> void:
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+
+	var lbl = Label.new()
+	lbl.text = label_text
+	lbl.custom_minimum_size = Vector2(210, 0)
+	lbl.add_theme_font_size_override("font_size", 16)
+	lbl.add_theme_color_override("font_color", Color("#3E2723"))
+	row.add_child(lbl)
+
+	var sld = HSlider.new()
+	sld.min_value = min_val
+	sld.max_value = max_val
+	sld.step = step_val
+	sld.value = start_val
+	sld.custom_minimum_size = Vector2(240, 24)
+	_style_hslider(sld, fill_color)
+	row.add_child(sld)
+
+	var val_lbl = Label.new()
+	val_lbl.add_theme_font_size_override("font_size", 16)
+	val_lbl.add_theme_color_override("font_color", Color("#5D4037"))
+	row.add_child(val_lbl)
+
+	sld.value_changed.connect(value_label_func.bind(val_lbl))
+	value_label_func.call(start_val, val_lbl)
+
+	content_vbox.add_child(row)
+
+
+func _on_bgm_changed(val: float, lbl: Label) -> void:
+	var pct = int(val)
+	lbl.text = str(pct) + "%"
+	bgm_volume = val / 100.0
+	var bus_idx = AudioServer.get_bus_index("Master")
+	if bus_idx >= 0:
+		# Map 0-100 to -80dB .. 0dB
+		var db = -80.0 + (val / 100.0) * 80.0
+		AudioServer.set_bus_volume_db(bus_idx, db)
+		print("Volume BGM: ", pct, "%")
+
+
+func _on_sfx_changed(val: float, lbl: Label) -> void:
+	var pct = int(val)
+	lbl.text = str(pct) + "%"
+	sfx_volume = val / 100.0
+	print("Volume SFX: ", pct, "%")
+
+
+func _on_text_speed_changed(val: float, lbl: Label) -> void:
+	text_speed = int(val)
+	lbl.text = text_speed_names[text_speed - 1]
+
+
+func _on_fullscreen_toggled(pressed: bool) -> void:
+	fullscreen_mode = pressed
+	if pressed:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	print("Fullscreen: ", pressed)
+
+
+func _on_reset_pressed(chk: CheckButton, lbl: Label) -> void:
+	bgm_volume = 0.7
+	sfx_volume = 0.8
+	text_speed = 2
+	fullscreen_mode = false
+	chk.set_pressed(false)
+	lbl.text = "Data berhasil di-reset!"
+	lbl.visible = true
+	print("Data pengaturan direset ke default.")
 
 func _popup_credits() -> void:
 	var lines: Array = [
@@ -554,9 +686,9 @@ func _popup_credits() -> void:
 		var lbl = Label.new()
 		lbl.text = line
 		lbl.add_theme_font_size_override("font_size", 18)
-		lbl.add_theme_color_override("font_color", Color("#FFFFFF"))
+		lbl.add_theme_color_override("font_color", Color("#3E2723"))
 		if line == "PEJUANG UTBK SIMULATOR":
-			lbl.add_theme_color_override("font_color", Color("#FFD166"))
+			lbl.add_theme_color_override("font_color", Color("#D97706"))
 			lbl.add_theme_font_size_override("font_size", 22)
 		content_vbox.add_child(lbl)
 
