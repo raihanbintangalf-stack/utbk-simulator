@@ -697,7 +697,7 @@ func _popup_credits() -> void:
 # -----------------------------------------------------------------------------
 
 func _on_play_pressed() -> void:
-	get_tree().change_scene_to_file("res://main.tscn")
+	get_tree().change_scene_to_file("res://setup_screen.tscn")
 
 func _on_leaderboard_pressed() -> void:
 	show_popup("leaderboard")
