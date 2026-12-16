@@ -91,7 +91,7 @@ var focus_bar: ProgressBar
 var stress_value_label: Label
 var stress_bar: ProgressBar
 var money_label: Label
-var score_label: Label
+var score_label: Button
 var target_badge: Label
 var news_label: Label
 var news_clip_container: Control
@@ -104,6 +104,9 @@ var sleep_transition_title: Label
 var sleep_transition_subtitle: Label
 var _sleep_transition_active: bool = false
 var current_location: String = "kelas"
+var awaiting_after_school_choice: bool = false
+var afternoon_destination: String = ""
+var bimbel_visit_count: int = 0
 var _current_action_draw: Array = []
 var _game_over: bool = false
 var _marquee_needs_reset: bool = false
@@ -335,9 +338,27 @@ func _build_money_stat() -> PanelContainer:
 	money_label.add_theme_color_override("font_color", Color("#3E2723"))
 	values.add_child(money_label)
 
-	score_label = Label.new()
-	score_label.add_theme_font_size_override("font_size", 12)
-	score_label.add_theme_color_override("font_color", Color("#3E2723"))
+	score_label = Button.new()
+	score_label.custom_minimum_size = Vector2(188, 34)
+	score_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	score_label.add_theme_font_size_override("font_size", 10)
+	score_label.add_theme_color_override("font_color", Color("#2D1B14"))
+	score_label.add_theme_color_override("font_hover_color", Color("#2D1B14"))
+	score_label.add_theme_color_override("font_pressed_color", Color("#2D1B14"))
+	score_label.add_theme_color_override("font_focus_color", Color("#2D1B14"))
+	score_label.add_theme_stylebox_override(
+		"normal", _panel_style(Color("#FFF8E7"), Color("#C9A97A"), 1, 5, 4)
+	)
+	score_label.add_theme_stylebox_override(
+		"hover", _panel_style(Color("#FDE68A"), Color("#92400E"), 1, 5, 4)
+	)
+	score_label.add_theme_stylebox_override(
+		"pressed", _panel_style(Color("#EADCC0"), Color("#92400E"), 1, 5, 4)
+	)
+	score_label.add_theme_stylebox_override(
+		"focus", _panel_style(Color("#FDE68A"), Color("#92400E"), 1, 5, 4)
+	)
+	score_label.pressed.connect(_open_subtest_report)
 	values.add_child(score_label)
 
 	var badge := PanelContainer.new()
@@ -368,6 +389,10 @@ func _build_session_stage() -> void:
 		current_location = "kelas"
 	elif session_index == 1 and not _is_afternoon_location(current_location):
 		current_location = "taman_gym"
+
+	if awaiting_after_school_choice and session_index == 1:
+		_build_after_school_choice_stage(stage_container)
+		return
 
 	match session_index:
 		0:
@@ -442,6 +467,218 @@ func _build_morning_scene(stage: Control) -> void:
 	stage.add_child(title)
 	_add_location_action_row(stage)
 
+
+func _build_after_school_choice_stage(stage: Control) -> void:
+	_add_full_background(stage, Color("#EAD6B7"))
+	_add_room_block(stage, Vector2(0, 360), Vector2(1280, 140), Color("#92400E"))
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(850, 390)
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var panel_style := _panel_style(Color("#FDF6E3"), Color("#92400E"), 3, 14, 16)
+	panel_style.shadow_color = Color(0.0, 0.0, 0.0, 0.2)
+	panel_style.shadow_size = 8
+	panel_style.shadow_offset = Vector2(0, 4)
+	panel.add_theme_stylebox_override("panel", panel_style)
+	center.add_child(panel)
+
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 10)
+	panel.add_child(content)
+
+	var heading := Label.new()
+	heading.text = "BEL PULANG SEKOLAH • 13:00 WIB"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 23)
+	heading.add_theme_font_override("font", _make_bold_ui_font())
+	heading.add_theme_color_override("font_color", Color("#2D1B14"))
+	content.add_child(heading)
+
+	var subtitle := Label.new()
+	subtitle.text = "Mau langsung ke mana sepulang sekolah hari ini?"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 16)
+	subtitle.add_theme_color_override("font_color", Color("#92400E"))
+	content.add_child(subtitle)
+
+	var divider := ColorRect.new()
+	divider.custom_minimum_size.y = 2
+	divider.color = Color("#C2410C")
+	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(divider)
+
+	var choices: Array[Dictionary] = [
+		{
+			"location": "bimbel",
+			"title": "Ke Bimbel (Fokus Belajar)",
+			"summary": "Latihan intensif, lebih banyak soal PK, PM, dan LBE.",
+			"badge": "BELAJAR",
+			"icon": "book",
+			"fill": "#DCFCE7",
+			"hover": "#BBF7D0",
+			"pressed": "#86EFAC",
+			"theme": "#15803D",
+			"announcement": "Sepulang sekolah, langsung gas ke Bimbel Intensif!",
+		},
+		{
+			"location": "cafe",
+			"title": "Ke Tempat Kerja (Cari Uang)",
+			"summary": "Ambil shift part-time untuk menambah uang saku.",
+			"badge": "KERJA",
+			"icon": "coin",
+			"fill": "#FEF3C7",
+			"hover": "#FDE68A",
+			"pressed": "#FCD34D",
+			"theme": "#D97706",
+			"announcement": "Sepulang sekolah, langsung gas cari uang di tempat kerja!",
+		},
+		{
+			"location": "taman_gym",
+			"title": "Ke Gym / Taman (Olahraga)",
+			"summary": "Gerakkan badan untuk stamina dan pikiran lebih segar.",
+			"badge": "OLAHRAGA",
+			"icon": "muscle",
+			"fill": "#FEE2E2",
+			"hover": "#FECACA",
+			"pressed": "#FCA5A5",
+			"theme": "#DC2626",
+			"announcement": "Sepulang sekolah, langsung gas olahraga di gym dan taman!",
+		},
+		{
+			"location": "kamar_tidur",
+			"title": "Pulang ke Rumah (Istirahat)",
+			"summary": "Tidur siang, santai, atau belajar ringan untuk pulih.",
+			"badge": "ISTIRAHAT",
+			"icon": "sleep",
+			"fill": "#DBEAFE",
+			"hover": "#BFDBFE",
+			"pressed": "#93C5FD",
+			"theme": "#1D4ED8",
+			"announcement": "Sepulang sekolah, pulang ke rumah untuk istirahat sejenak.",
+		},
+	]
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	content.add_child(grid)
+	for choice in choices:
+		_add_after_school_choice_card(grid, choice)
+
+
+func _add_after_school_choice_card(
+	grid: GridContainer,
+	choice: Dictionary
+) -> void:
+	var theme_color := Color(str(choice["theme"]))
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(0, 126)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	button.add_theme_stylebox_override(
+		"normal", _panel_style(Color(str(choice["fill"])), theme_color, 2, 10, 8)
+	)
+	button.add_theme_stylebox_override(
+		"hover", _panel_style(Color(str(choice["hover"])), theme_color, 3, 10, 8)
+	)
+	button.add_theme_stylebox_override(
+		"pressed", _panel_style(Color(str(choice["pressed"])), theme_color, 3, 10, 8)
+	)
+	button.add_theme_stylebox_override(
+		"focus", _panel_style(Color(str(choice["hover"])), theme_color, 3, 10, 8)
+	)
+	button.pressed.connect(
+		Callable(self, "_choose_after_school_destination").bind(
+			str(choice["location"]), str(choice["announcement"])
+		)
+	)
+	grid.add_child(button)
+
+	var margins := MarginContainer.new()
+	margins.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margins.add_theme_constant_override("margin_left", 8)
+	margins.add_theme_constant_override("margin_right", 8)
+	margins.add_theme_constant_override("margin_top", 6)
+	margins.add_theme_constant_override("margin_bottom", 6)
+	margins.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(margins)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margins.add_child(row)
+	var icon := ActionPlaceholderIcon.new()
+	icon.icon_kind = str(choice["icon"])
+	icon.custom_minimum_size = Vector2(44, 44)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(icon)
+
+	var text_column := VBoxContainer.new()
+	text_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_column.alignment = BoxContainer.ALIGNMENT_CENTER
+	text_column.add_theme_constant_override("separation", 5)
+	text_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(text_column)
+
+	var badge := PanelContainer.new()
+	badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	badge.add_theme_stylebox_override(
+		"panel", _panel_style(Color("#FDF6E3"), theme_color, 1, 6, 4)
+	)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_column.add_child(badge)
+	var badge_label := Label.new()
+	badge_label.text = str(choice["badge"])
+	badge_label.add_theme_font_size_override("font_size", 10)
+	badge_label.add_theme_font_override("font", _make_bold_ui_font())
+	badge_label.add_theme_color_override("font_color", theme_color)
+	badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(badge_label)
+
+	var title := Label.new()
+	title.text = str(choice["title"])
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_font_override("font", _make_bold_ui_font())
+	title.add_theme_color_override("font_color", Color("#2D1B14"))
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_column.add_child(title)
+	var summary := Label.new()
+	summary.text = str(choice["summary"])
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary.add_theme_font_size_override("font_size", 11)
+	summary.add_theme_color_override("font_color", Color("#5A321E"))
+	summary.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_column.add_child(summary)
+
+
+func _choose_after_school_destination(location: String, announcement: String) -> void:
+	if not awaiting_after_school_choice or GameData.get_session_index() != 1:
+		return
+	if location not in ["bimbel", "cafe", "taman_gym", "kamar_tidur"]:
+		return
+
+	current_location = location
+	afternoon_destination = location
+	awaiting_after_school_choice = false
+	if location == "bimbel":
+		bimbel_visit_count += 1
+	var daily_logs: Array = GameData.daily_delta.get("daily_logs", [])
+	daily_logs.append(announcement)
+	GameData.daily_delta["daily_logs"] = daily_logs
+	_queue_breaking_news(announcement)
+	call_deferred("_refresh_ui")
+
+
 func _build_destination_backdrop(stage: Control, destination: String) -> void:
 	var location_name := ""
 	var ground_color := Color("#8C694A")
@@ -509,6 +746,30 @@ func _build_destination_backdrop(stage: Control, destination: String) -> void:
 			shop_sign.add_theme_font_size_override("font_size", 25)
 			shop_sign.add_theme_color_override("font_color", Color("#FFFBEB"))
 			stage.add_child(shop_sign)
+		"kamar_tidur":
+			location_name = "KAMAR TIDUR"
+			_add_full_background(stage, Color("#DCE7F5"))
+			ground_color = Color("#B38B6D")
+			_room_panel(
+				stage, Vector2(90, 72), Vector2(245, 160),
+				Color("#BFDBFE"), Color("#92400E"), 4
+			)
+			_add_room_block(stage, Vector2(207, 72), Vector2(8, 160), Color("#92400E"))
+			_add_room_block(stage, Vector2(90, 148), Vector2(245, 8), Color("#92400E"))
+			_room_panel(
+				stage, Vector2(670, 208), Vector2(390, 118),
+				Color("#FDF6E3"), Color("#76533A"), 4
+			)
+			_add_room_block(stage, Vector2(650, 310), Vector2(430, 20), Color("#76533A"))
+			_add_room_block(stage, Vector2(690, 330), Vector2(18, 38), Color("#76533A"))
+			_add_room_block(stage, Vector2(1020, 330), Vector2(18, 38), Color("#76533A"))
+			_room_panel(
+				stage, Vector2(430, 258), Vector2(190, 62),
+				Color("#A85F32"), Color("#6B3F24"), 3
+			)
+			_add_room_block(stage, Vector2(450, 320), Vector2(14, 42), Color("#6B3F24"))
+			_add_room_block(stage, Vector2(585, 320), Vector2(14, 42), Color("#6B3F24"))
+			_add_room_block(stage, Vector2(0, 350), Vector2(1280, 150), ground_color)
 		_:
 			return
 	var location_label := Label.new()
@@ -535,6 +796,16 @@ func _is_afternoon_location(location: String) -> bool:
 		or location == "cafe"
 		or location == "bimbel"
 		or location == "jalan_raya"
+		or location == "kamar_tidur"
+	)
+
+
+func _is_selected_afternoon_destination(location: String) -> bool:
+	return (
+		GameData.get_session_index() == 1
+		and not awaiting_after_school_choice
+		and afternoon_destination == location
+		and current_location == location
 	)
 
 
@@ -562,6 +833,7 @@ func _open_location_picker() -> void:
 		{"text": "CAFE & WARKOP", "id": "cafe"},
 		{"text": "RUANG BIMBEL", "id": "bimbel"},
 		{"text": "JALAN RAYA", "id": "jalan_raya"},
+		{"text": "KAMAR TIDUR", "id": "kamar_tidur"},
 	]
 	var actions: Array = []
 	for location in locations:
@@ -640,6 +912,13 @@ func _roll_location_actions(location: String) -> Array:
 				_make_location_action("BANTU ADMIN BIMBEL", "coin", 25.0 / 2.0, "+Rp 12.000 • −5 STAMINA", 0, -5, 0, 0, 0, 12000),
 				_make_location_action("POWER NAP", "sleep", 25.0 / 2.0, "+6 STAMINA • −3 STRESS", 0, 6, 0, 0, -3),
 			]
+		"kamar_tidur":
+			pool = [
+				_make_location_action("TIDUR SIANG", "sleep", 40.0, "+10 STAMINA • −6 STRESS", 0, 10, 0, 0, -6),
+				_make_location_action("SANTAI DI RUMAH", "sleep", 35.0, "+8 STAMINA • −6 STRESS", 0, 8, 0, 0, -6),
+				_make_location_action("BELAJAR RINGAN", "book", 15.0, "+2 SKOR TO • +2 FOKUS", 2, 0, 0, 2),
+				_make_location_action("RAPIKAN KAMAR", "sleep", 10.0, "+6 STAMINA • −4 STRESS", 0, 6, 0, 0, -4),
+			]
 		"jalan_raya":
 			pool = [
 				_make_location_action("KERJA PARUH WAKTU", "coin", 30.0, "+Rp 15.000 • −7 STAMINA • +3 STRESS", 0, -7, 0, 0, 3, 15000),
@@ -650,6 +929,25 @@ func _roll_location_actions(location: String) -> Array:
 			]
 		_:
 			return _fallback_location_actions()
+
+	if _is_selected_afternoon_destination(location):
+		var favored_category := ""
+		match location:
+			"cafe":
+				favored_category = "coin"
+			"taman_gym":
+				favored_category = "muscle"
+			"bimbel":
+				favored_category = "book"
+		for action in pool:
+			if str(action["icon"]) == favored_category:
+				match favored_category:
+					"coin":
+						action["weight"] = float(action["weight"]) * 12.0
+					"muscle":
+						action["weight"] = float(action["weight"]) * 5.0
+					"book":
+						action["weight"] = float(action["weight"]) * 1.5
 
 	var weighted_pool: Array = []
 	var total_weight := 0.0
@@ -678,10 +976,71 @@ func _roll_location_actions(location: String) -> Array:
 				break
 		if selected.is_empty():
 			break
-		drawn_actions.append(_scale_location_action(selected.duplicate()))
+		var drawn_action := _scale_location_action(selected.duplicate())
+		if str(drawn_action["icon"]) == "book":
+			_assign_subtest_to_action(drawn_action, location)
+		drawn_actions.append(drawn_action)
 	while drawn_actions.size() < 4:
 		drawn_actions.append(_safe_default_action())
 	return drawn_actions
+
+
+func _assign_subtest_to_action(action: Dictionary, location: String) -> void:
+	var subtest_code := _roll_location_subtest(location)
+	var subtest_info: Dictionary = GameData.SUBTEST_INFO[subtest_code]
+	var prediction := GameData.get_subtest_range(subtest_code)
+	action["subtest_code"] = subtest_code
+	action["tooltip_text"] += "\n%s\nPrediksi %s: %d ~ %d" % [
+		str(subtest_info["name"]),
+		subtest_code,
+		prediction.x,
+		prediction.y,
+	]
+
+
+func _roll_location_subtest(location: String) -> String:
+	var weighted_subtests: Array = []
+	match location:
+		"kelas":
+			weighted_subtests = [
+				{"code": "PU", "weight": 3.0},
+				{"code": "PK", "weight": 1.0},
+				{"code": "PM", "weight": 1.0},
+				{"code": "PPU", "weight": 3.0},
+				{"code": "PBM", "weight": 3.0},
+				{"code": "LBI", "weight": 1.0},
+				{"code": "LBE", "weight": 1.0},
+			]
+		"bimbel":
+			weighted_subtests = [
+				{"code": "PU", "weight": 1.0},
+				{"code": "PK", "weight": 3.0},
+				{"code": "PM", "weight": 3.0},
+				{"code": "PPU", "weight": 1.0},
+				{"code": "PBM", "weight": 1.0},
+				{"code": "LBI", "weight": 1.0},
+				{"code": "LBE", "weight": 3.0},
+			]
+		_:
+			weighted_subtests = [
+				{"code": "PU", "weight": 3.0},
+				{"code": "PK", "weight": 1.0},
+				{"code": "PM", "weight": 1.0},
+				{"code": "PPU", "weight": 1.0},
+				{"code": "PBM", "weight": 1.0},
+				{"code": "LBI", "weight": 3.0},
+				{"code": "LBE", "weight": 3.0},
+			]
+
+	var total_weight := 0.0
+	for entry in weighted_subtests:
+		total_weight += float(entry["weight"])
+	var roll := randf_range(0.0, total_weight)
+	for entry in weighted_subtests:
+		roll -= float(entry["weight"])
+		if roll < 0.0:
+			return str(entry["code"])
+	return "PU"
 
 
 func _fallback_location_actions() -> Array:
@@ -733,21 +1092,25 @@ func _scale_location_action(action: Dictionary) -> Dictionary:
 		level_ratio = float(level) / 10.0
 
 	var score_delta := int(action["score_delta"])
+	var min_gain := 0
+	var max_gain := 0
 	var stamina_delta := int(action["stamina_delta"])
 	var stress_delta := int(action["stress_delta"])
 	var money_delta := int(action["money_delta"])
 	var action_title := str(action["title"])
 	match icon_kind:
 		"book":
-			var low_score := clampi(score_delta, 1, 2)
-			var high_score := clampi(score_delta + 4, 5, 7)
-			score_delta = roundi(lerpf(float(low_score), float(high_score), level_ratio))
 			var intense_study := action_title in [
 				"DRILLING SOAL",
 				"BEDAH SOAL",
 				"DRILLING TPS",
 				"KELAS INTENSIF",
 			]
+			min_gain = roundi(lerpf(2.0 if intense_study else 1.0, 4.0, level_ratio))
+			max_gain = roundi(lerpf(4.0 if intense_study else 3.0, 8.0, level_ratio))
+			if _is_selected_afternoon_destination("bimbel"):
+				min_gain += 1
+				max_gain += 1
 			var study_stress_start := 12.0 if intense_study else 8.0
 			var study_stress_end := 6.0 if intense_study else 4.0
 			stress_delta = roundi(
@@ -778,8 +1141,15 @@ func _scale_location_action(action: Dictionary) -> Dictionary:
 		stamina_delta = roundi(
 			float(stamina_delta) * GameData.get_stamina_cost_multiplier()
 		)
+	if icon_kind == "muscle" and _is_selected_afternoon_destination("taman_gym"):
+		stamina_delta += 2
+	if icon_kind == "coin" and _is_selected_afternoon_destination("cafe"):
+		money_delta += 8000
 
 	action["score_delta"] = score_delta
+	if icon_kind == "book":
+		action["min_gain"] = min_gain
+		action["max_gain"] = max_gain
 	action["stamina_delta"] = stamina_delta
 	action["stress_delta"] = stress_delta
 	action["money_delta"] = money_delta
@@ -806,7 +1176,12 @@ func _format_action_stat_preview(action: Dictionary) -> String:
 	var focus_delta := int(action["focus_delta"])
 	var stress_delta := int(action["stress_delta"])
 	var money_delta := int(action["money_delta"])
-	if score_delta != 0:
+	if str(action["icon"]) == "book":
+		parts.append("+%d ~ %d SKOR TO" % [
+			int(action.get("min_gain", 1)),
+			int(action.get("max_gain", 1)),
+		])
+	elif score_delta != 0:
 		parts.append("%s SKOR TO" % _format_signed(score_delta))
 	if stamina_delta != 0:
 		parts.append("%s STAMINA" % _format_signed(stamina_delta))
@@ -1556,24 +1931,34 @@ func _make_action_button(
 	var title_text := _short_action_title(str(action["title"]))
 	var details := str(action["tooltip_text"])
 	var icon_kind := str(action["icon"])
+	var subtest_code := str(action.get("subtest_code", ""))
 	var palette := _get_action_palette(icon_kind)
 	var normal_color: Color = palette["normal"]
 	var hover_color: Color = palette["hover"]
 	var pressed_color: Color = palette["pressed"]
 	var border_color: Color = palette["border"]
 	var text_color: Color = palette["text"]
+	var subtest_color := Color.TRANSPARENT
+	if icon_kind == "book":
+		subtest_color = Color(str(
+			GameData.SUBTEST_INFO.get(subtest_code, {}).get("color", "#15803D")
+		))
 	var button := _make_choice_button("", callback, minimum_size, normal_color)
 	button.add_theme_stylebox_override(
-		"normal", _panel_style(normal_color, border_color, 2, 10, 8)
+		"normal",
+		_action_button_style(normal_color, border_color, icon_kind == "book", subtest_code)
 	)
 	button.add_theme_stylebox_override(
-		"hover", _panel_style(hover_color, border_color, 2, 10, 8)
+		"hover",
+		_action_button_style(hover_color, border_color, icon_kind == "book", subtest_code)
 	)
 	button.add_theme_stylebox_override(
-		"pressed", _panel_style(pressed_color, border_color, 2, 10, 8)
+		"pressed",
+		_action_button_style(pressed_color, border_color, icon_kind == "book", subtest_code)
 	)
 	button.add_theme_stylebox_override(
-		"focus", _panel_style(hover_color, border_color, 2, 10, 8)
+		"focus",
+		_action_button_style(hover_color, border_color, icon_kind == "book", subtest_code)
 	)
 	button.add_theme_color_override("font_color", text_color)
 	button.add_theme_color_override("font_hover_color", text_color)
@@ -1636,6 +2021,22 @@ func _make_action_button(
 	title.add_theme_color_override("font_color", text_color)
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_row.add_child(title)
+	if icon_kind == "book" and not subtest_code.is_empty():
+		var subtest_badge := PanelContainer.new()
+		subtest_badge.add_theme_stylebox_override(
+			"panel",
+			_panel_style(subtest_color, Color("#FDF6E3"), 1, 6, 5)
+		)
+		subtest_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_row.add_child(subtest_badge)
+		var subtest_label := Label.new()
+		subtest_label.text = subtest_code
+		subtest_label.add_theme_font_size_override("font_size", 10)
+		subtest_label.add_theme_font_override("font", _make_bold_ui_font())
+		subtest_label.add_theme_color_override("font_color", Color("#FFFFFF"))
+		subtest_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		subtest_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		subtest_badge.add_child(subtest_label)
 	if icon_kind != "sleep":
 		var level := int(action["level"])
 		var level_badge := PanelContainer.new()
@@ -1657,9 +2058,14 @@ func _make_action_button(
 	var reward_badge := PanelContainer.new()
 	reward_badge.custom_minimum_size = Vector2(110, 24)
 	reward_badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var reward_fill := pressed_color
+	var reward_border := border_color
+	if icon_kind == "book" and not subtest_code.is_empty():
+		reward_fill = pressed_color.lerp(subtest_color, 0.12)
+		reward_border = subtest_color
 	reward_badge.add_theme_stylebox_override(
 		"panel",
-		_panel_style(pressed_color, border_color, 1, 7, 6)
+		_panel_style(reward_fill, reward_border, 1, 7, 6)
 	)
 	reward_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text_column.add_child(reward_badge)
@@ -1741,9 +2147,11 @@ func _primary_reward_text(action: Dictionary) -> String:
 	var stress_delta := int(action["stress_delta"])
 	match icon_kind:
 		"book":
-			return "%s Skor TO • %s Stress" % [
-				_format_signed(int(action["score_delta"])),
-				_format_signed(stress_delta),
+			var subtest_code := str(action.get("subtest_code", "PU"))
+			return "+%d ~ %d %s" % [
+				int(action.get("min_gain", 1)),
+				int(action.get("max_gain", 1)),
+				subtest_code,
 			]
 		"coin":
 			return "%s • %s Stress" % [
@@ -1775,9 +2183,9 @@ func _get_action_palette(icon_kind: String) -> Dictionary:
 	match icon_kind:
 		"book":
 			return {
-				"normal": Color("#DCFCE7"),
-				"hover": Color("#BBF7D0"),
-				"pressed": Color("#86EFAC"),
+				"normal": Color("#ECFDF5"),
+				"hover": Color("#D1FAE5"),
+				"pressed": Color("#A7F3D0"),
 				"border": Color("#15803D"),
 				"text": Color("#14532D"),
 			}
@@ -1975,6 +2383,26 @@ func _panel_style(
 	return style
 
 
+func _action_button_style(
+	fill: Color,
+	fallback_border: Color,
+	is_book: bool,
+	subtest_code: String
+) -> StyleBoxFlat:
+	var style := _panel_style(fill, fallback_border, 2, 10, 8)
+	if is_book:
+		var sub_color := Color(str(
+			GameData.SUBTEST_INFO.get(subtest_code, {}).get("color", "#15803D")
+		))
+		style.border_width_left = 4
+		style.border_width_top = 4
+		style.border_width_right = 4
+		style.border_width_bottom = 4
+		style.border_color = sub_color
+		style.border_blend = false
+	return style
+
+
 func _update_ui() -> void:
 	var visible_day: int = mini(GameData.current_day, GameData.max_days)
 	var remaining: int = maxi(0, GameData.max_days - visible_day)
@@ -2016,7 +2444,11 @@ func _update_ui() -> void:
 	stress_bar.value = GameData.stress
 
 	money_label.text = "UANG: Rp %s" % _format_money(GameData.uang_saku)
-	score_label.text = "SKOR TO: %d" % GameData.skor_tryout
+	var prediction := GameData.get_overall_prediction_range()
+	score_label.text = "PREDIKSI: %d ~ %d\nRincian 7 Subtes" % [
+		prediction.x,
+		prediction.y,
+	]
 	if GameData.selected_majors.is_empty():
 		target_badge.text = "PG\n—"
 	else:
@@ -2127,18 +2559,57 @@ func _on_location_action(action: Dictionary) -> void:
 		if is_instance_valid(button):
 			button.disabled = true
 
-	var message := str(action["log"])
 	var category := str(action["icon"])
+	var message := str(action["log"])
+	var score_gain := int(action["score_delta"])
+	var daily_score_delta := score_gain
+	var recorded_score_delta := score_gain
+	var timeline_title := str(action["title"])
+	var timeline_details := str(action["details"])
+	if category == "book":
+		score_gain = randi_range(
+			int(action.get("min_gain", 1)),
+			int(action.get("max_gain", 1))
+		)
+		var subtest_code := str(action.get("subtest_code", "PU"))
+		var previous_score := GameData.skor_to
+		var training_result: Dictionary = GameData.train_subtest(subtest_code, score_gain)
+		if training_result.is_empty():
+			for button in action_buttons:
+				if is_instance_valid(button):
+					button.disabled = false
+			return
+		daily_score_delta = GameData.skor_to - previous_score
+		message = "[%s] %s: +%d poin %s! (Prediksi Skor: %d ~ %d)" % [
+			subtest_code,
+			str(action["title"]),
+			score_gain,
+			subtest_code,
+			int(training_result["min"]),
+			int(training_result["max"]),
+		]
+		timeline_title = "[%s] %s" % [subtest_code, str(action["title"])]
+		timeline_details = "+%d poin %s! • Prediksi Skor: %d ~ %d" % [
+			score_gain,
+			subtest_code,
+			int(training_result["min"]),
+			int(training_result["max"]),
+		]
+
 	var timeline: Array = GameData.daily_delta.get("timeline", [])
 	timeline.append({
 		"time": GameData.get_time_string(),
 		"category": category,
-		"title": str(action["title"]),
-		"details": str(action["details"]),
+		"title": timeline_title,
+		"details": timeline_details,
 	})
 	GameData.daily_delta["timeline"] = timeline
+	if category == "book":
+		var daily_logs: Array = GameData.daily_delta.get("daily_logs", [])
+		daily_logs.append(message)
+		GameData.daily_delta["daily_logs"] = daily_logs
 	GameData.record_daily_change(
-		int(action["score_delta"]),
+		0 if category == "book" else recorded_score_delta,
 		int(action["stamina_delta"]),
 		int(action["max_stamina_delta"]),
 		int(action["focus_delta"]),
@@ -2146,7 +2617,11 @@ func _on_location_action(action: Dictionary) -> void:
 		money_delta,
 		message
 	)
-	_set_news(message)
+	if category == "book":
+		GameData.daily_delta["skor"] += daily_score_delta
+		_queue_breaking_news(message)
+	else:
+		_set_news(message)
 	if category != "sleep" and GameData.add_skill_exp(category, 10):
 		var skill_name := _skill_display_name(category)
 		var level := GameData.get_skill_level(category)
@@ -2160,6 +2635,8 @@ func _on_location_action(action: Dictionary) -> void:
 		return
 
 	GameData.current_hour += 1
+	if GameData.current_hour == 13:
+		awaiting_after_school_choice = true
 	call_deferred("_refresh_ui")
 	call_deferred("_maybe_trigger_story_event")
 
@@ -2205,6 +2682,8 @@ func _on_sleep_next_day() -> void:
 	GameData.reset_daily_delta()
 	GameData.current_hour = 7
 	current_location = "kelas"
+	awaiting_after_school_choice = false
+	afternoon_destination = ""
 	call_deferred("_refresh_ui")
 	await get_tree().process_frame
 
@@ -2253,6 +2732,8 @@ func _trigger_burnout() -> void:
 	GameData.current_hour = 7
 	GameData.reset_daily_delta()
 	current_location = "kelas"
+	awaiting_after_school_choice = false
+	afternoon_destination = ""
 	_set_news("BURNOUT / SAKIT! Istirahat total selama 2 hari.")
 	call_deferred("_refresh_after_burnout")
 
@@ -2336,6 +2817,174 @@ func _open_majors_modal() -> void:
 		details,
 		[{"text": "TUTUP", "callback": Callable()}]
 	)
+
+
+func _open_subtest_report() -> void:
+	if modal_overlay != null and is_instance_valid(modal_overlay):
+		modal_overlay.queue_free()
+
+	modal_overlay = Control.new()
+	modal_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	modal_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	modal_overlay.z_index = 20
+	add_child(modal_overlay)
+
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.0, 0.0, 0.0, 0.62)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	modal_overlay.add_child(backdrop)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	modal_overlay.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(760, 0)
+	panel.add_theme_stylebox_override(
+		"panel",
+		_panel_style(Color("#FDF6E3"), Color("#92400E"), 2, 14, 18)
+	)
+	center.add_child(panel)
+
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	panel.add_child(content)
+	var heading := Label.new()
+	heading.text = "RINCIAN 7 SUBTES UTBK-SNBT"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 22)
+	heading.add_theme_font_override("font", _make_bold_ui_font())
+	heading.add_theme_color_override("font_color", Color("#2D1B14"))
+	content.add_child(heading)
+
+	var target_passing_grade := 1000
+	var target_description := "Belum ada target PG dipilih; bar dibandingkan dengan batas skor 1000."
+	if not GameData.selected_majors.is_empty():
+		target_passing_grade = maxi(
+			1, int(GameData.selected_majors[0].get("passing_grade", 1000))
+		)
+		target_description = "Target Passing Grade: %d • Bar menunjukkan skor subtes dibanding target." % target_passing_grade
+	var target_label := Label.new()
+	target_label.text = target_description
+	target_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	target_label.add_theme_font_size_override("font_size", 12)
+	target_label.add_theme_color_override("font_color", Color("#6B5140"))
+	content.add_child(target_label)
+
+	var report_scroll := ScrollContainer.new()
+	report_scroll.custom_minimum_size.y = 390
+	report_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	report_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	content.add_child(report_scroll)
+	var report_rows := VBoxContainer.new()
+	report_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	report_rows.add_theme_constant_override("separation", 5)
+	report_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	report_scroll.add_child(report_rows)
+	for subtest_code in GameData.SUBTEST_INFO:
+		var subtest_info: Dictionary = GameData.SUBTEST_INFO[subtest_code]
+		_add_subtest_report_row(
+			report_rows, str(subtest_code), subtest_info, target_passing_grade
+		)
+
+	var close_button := Button.new()
+	close_button.text = "TUTUP"
+	close_button.custom_minimum_size.y = 42
+	close_button.add_theme_font_size_override("font_size", 14)
+	close_button.add_theme_font_override("font", _make_bold_ui_font())
+	close_button.add_theme_color_override("font_color", Color("#FFFBEB"))
+	close_button.add_theme_stylebox_override(
+		"normal", _panel_style(Color("#C2410C"), Color("#92400E"), 2, 8, 8)
+	)
+	close_button.add_theme_stylebox_override(
+		"hover", _panel_style(Color("#9A3412"), Color("#7C2D12"), 2, 8, 8)
+	)
+	close_button.pressed.connect(_dismiss_modal)
+	content.add_child(close_button)
+
+
+func _add_subtest_report_row(
+	container: VBoxContainer,
+	subtest_code: String,
+	subtest_info: Dictionary,
+	target_passing_grade: int
+) -> void:
+	var signature_color := Color(str(subtest_info["color"]))
+	var score := int(GameData.subtest_scores.get(subtest_code, 0))
+	var prediction := GameData.get_subtest_range(subtest_code)
+	var row := PanelContainer.new()
+	row.custom_minimum_size.y = 56
+	row.add_theme_stylebox_override(
+		"panel",
+		_panel_style(Color("#FFFBEB"), Color("#E6D5B8"), 1, 8, 7)
+	)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	container.add_child(row)
+
+	var row_content := VBoxContainer.new()
+	row_content.add_theme_constant_override("separation", 3)
+	row_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(row_content)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row_content.add_child(header)
+
+	var code_badge := PanelContainer.new()
+	code_badge.custom_minimum_size = Vector2(44, 22)
+	code_badge.add_theme_stylebox_override(
+		"panel", _panel_style(signature_color, signature_color, 1, 6, 4)
+	)
+	code_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(code_badge)
+	var code_label := Label.new()
+	code_label.text = subtest_code
+	code_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	code_label.add_theme_font_size_override("font_size", 11)
+	code_label.add_theme_font_override("font", _make_bold_ui_font())
+	code_label.add_theme_color_override("font_color", Color("#FFFFFF"))
+	code_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	code_badge.add_child(code_label)
+
+	var name_label := Label.new()
+	name_label.text = str(subtest_info["name"])
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.add_theme_font_size_override("font_size", 13)
+	name_label.add_theme_color_override("font_color", Color("#2D1B14"))
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(name_label)
+	var range_label := Label.new()
+	range_label.text = "%d ~ %d" % [prediction.x, prediction.y]
+	range_label.custom_minimum_size.x = 112
+	range_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	range_label.add_theme_font_size_override("font_size", 12)
+	range_label.add_theme_font_override("font", _make_bold_ui_font())
+	range_label.add_theme_color_override("font_color", Color("#2D1B14"))
+	range_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(range_label)
+
+	var score_label := Label.new()
+	score_label.text = "Skor %d / PG %d" % [score, target_passing_grade]
+	score_label.add_theme_font_size_override("font_size", 10)
+	score_label.add_theme_color_override("font_color", Color("#6B5140"))
+	score_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row_content.add_child(score_label)
+	var progress := ProgressBar.new()
+	progress.custom_minimum_size = Vector2(0, 8)
+	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	progress.max_value = target_passing_grade
+	progress.value = clampi(score, 0, target_passing_grade)
+	progress.show_percentage = false
+	progress.add_theme_stylebox_override(
+		"background", _panel_style(Color("#EADCC0"), signature_color, 1, 4, 0)
+	)
+	progress.add_theme_stylebox_override(
+		"fill", _panel_style(signature_color, signature_color, 0, 4, 0)
+	)
+	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row_content.add_child(progress)
 
 
 func _show_modal(title_text: String, body_text: String, actions: Array) -> void:
