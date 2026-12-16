@@ -1,5 +1,35 @@
 extends Control
 
+const PAS_FOTO_BACKGROUND_KEY_SHADER_CODE = """
+shader_type canvas_item;
+
+void fragment() {
+	vec4 source = texture(TEXTURE, UV);
+	vec4 corner_top_left = texture(TEXTURE, vec2(0.01, 0.01));
+	vec4 corner_top_right = texture(TEXTURE, vec2(0.99, 0.01));
+	vec4 corner_bottom_left = texture(TEXTURE, vec2(0.01, 0.99));
+	vec4 corner_bottom_right = texture(TEXTURE, vec2(0.99, 0.99));
+	vec4 background_sample = (
+		corner_top_left
+		+ corner_top_right
+		+ corner_bottom_left
+		+ corner_bottom_right
+	) * 0.25;
+
+	float brightest = max(source.r, max(source.g, source.b));
+	float darkest = min(source.r, min(source.g, source.b));
+	float chroma = brightest - darkest;
+	float close_to_background = 1.0 - smoothstep(
+		0.08, 0.24, distance(source.rgb, background_sample.rgb)
+	);
+	float neutral_background = 1.0 - smoothstep(0.04, 0.14, chroma);
+	float opaque_backdrop = smoothstep(0.75, 0.98, background_sample.a);
+	float keyed_background = close_to_background * neutral_background * opaque_backdrop;
+
+	COLOR = vec4(source.rgb, source.a * (1.0 - keyed_background)) * COLOR;
+}
+"""
+
 class StudentPortraitFallback extends Control:
 	var player_gender: String = "male"
 
@@ -7,7 +37,6 @@ class StudentPortraitFallback extends Control:
 		var width := size.x
 		var height := size.y
 		var center_x := width * 0.5
-		draw_circle(Vector2(center_x, height * 0.5), minf(width, height) * 0.48, Color("#F3E9CF"))
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(width * 0.16, height),
 			Vector2(width * 0.22, height * 0.76),
@@ -106,6 +135,7 @@ const ORIGINS: Array[Dictionary] = [
 var name_input: LineEdit
 var gender_buttons: Dictionary = {}
 var portrait_frame: PanelContainer
+var portrait_backdrop: ColorRect
 var portrait_texture: TextureRect
 var portrait_fallback: StudentPortraitFallback
 var origin_buttons: Array[Button] = []
@@ -120,6 +150,7 @@ var _form_valid: bool = false
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	randomize()
 	_build_ui()
 
 
@@ -261,6 +292,10 @@ func _build_identity_card() -> PanelContainer:
 	portrait.clip_contents = true
 	portrait.custom_minimum_size = Vector2(112, 150)
 	portrait_frame.add_child(portrait)
+	portrait_backdrop = ColorRect.new()
+	portrait_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	portrait_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait.add_child(portrait_backdrop)
 	portrait_fallback = StudentPortraitFallback.new()
 	portrait_fallback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	portrait_fallback.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -271,6 +306,11 @@ func _build_identity_card() -> PanelContainer:
 	portrait_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait_texture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	portrait_texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var portrait_shader := Shader.new()
+	portrait_shader.code = PAS_FOTO_BACKGROUND_KEY_SHADER_CODE
+	var portrait_material := ShaderMaterial.new()
+	portrait_material.shader = portrait_shader
+	portrait_texture.material = portrait_material
 	portrait.add_child(portrait_texture)
 
 	var gender_column := VBoxContainer.new()
@@ -554,6 +594,11 @@ func _on_gender_selected(gender: String) -> void:
 	for key in gender_buttons:
 		gender_buttons[key].button_pressed = key == gender
 	GameData.player_gender = "female" if gender == "Perempuan" else "male"
+	var pas_foto_colors: Array[Color] = [
+		Color("#C62828"),
+		Color("#1565C0"),
+	]
+	portrait_backdrop.color = pas_foto_colors[randi_range(0, pas_foto_colors.size() - 1)]
 	portrait_fallback.player_gender = GameData.player_gender
 	portrait_fallback.queue_redraw()
 	_update_portrait_frame()
