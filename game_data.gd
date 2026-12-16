@@ -11,7 +11,7 @@ const SUBTEST_INFO: Dictionary = {
 }
 
 var player_name: String = ""
-var avatar_gender: String = "Cowok"
+var player_gender: String = "male"
 var origin_id: String = "ambis"
 var origin_title: String = ""
 var selected_majors: Array[Dictionary] = []

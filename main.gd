@@ -55,6 +55,70 @@ class ActionPlaceholderIcon extends Control:
 				draw_circle(Vector2(27, 20), 1.5, accent)
 
 
+class StudentPortraitFallback extends Control:
+	var player_gender: String = "male"
+
+	func _draw() -> void:
+		var width := size.x
+		var height := size.y
+		var center_x := width * 0.5
+		draw_circle(Vector2(center_x, height * 0.5), minf(width, height) * 0.48, Color("#F3E9CF"))
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(width * 0.16, height),
+			Vector2(width * 0.22, height * 0.76),
+			Vector2(width * 0.37, height * 0.65),
+			Vector2(width * 0.63, height * 0.65),
+			Vector2(width * 0.78, height * 0.76),
+			Vector2(width * 0.84, height),
+		]), Color("#C2410C"))
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(width * 0.42, height * 0.68),
+			Vector2(center_x, height * 0.78),
+			Vector2(width * 0.58, height * 0.68),
+			Vector2(width * 0.55, height * 0.64),
+			Vector2(width * 0.45, height * 0.64),
+		]), Color("#FDF6E3"))
+		draw_rect(
+			Rect2(width * 0.44, height * 0.52, width * 0.12, height * 0.17),
+			Color("#C98A58")
+		)
+		draw_circle(Vector2(center_x, height * 0.39), width * 0.2, Color("#D9A47F"))
+		var hair_color := Color("#2D1B14")
+		if player_gender == "female":
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(width * 0.29, height * 0.45),
+				Vector2(width * 0.28, height * 0.31),
+				Vector2(width * 0.36, height * 0.2),
+				Vector2(width * 0.62, height * 0.2),
+				Vector2(width * 0.72, height * 0.33),
+				Vector2(width * 0.7, height * 0.55),
+				Vector2(width * 0.62, height * 0.57),
+				Vector2(width * 0.64, height * 0.36),
+				Vector2(width * 0.48, height * 0.32),
+				Vector2(width * 0.36, height * 0.39),
+				Vector2(width * 0.36, height * 0.56),
+			]), hair_color)
+		else:
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(width * 0.31, height * 0.39),
+				Vector2(width * 0.34, height * 0.25),
+				Vector2(width * 0.45, height * 0.2),
+				Vector2(width * 0.61, height * 0.23),
+				Vector2(width * 0.69, height * 0.35),
+				Vector2(width * 0.59, height * 0.33),
+				Vector2(width * 0.48, height * 0.3),
+				Vector2(width * 0.39, height * 0.36),
+			]), hair_color)
+		draw_circle(Vector2(width * 0.43, height * 0.4), width * 0.014, Color("#2D1B14"))
+		draw_circle(Vector2(width * 0.57, height * 0.4), width * 0.014, Color("#2D1B14"))
+		draw_line(
+			Vector2(width * 0.46, height * 0.48),
+			Vector2(width * 0.54, height * 0.48),
+			Color("#92400E"),
+			maxf(1.0, width * 0.012)
+		)
+
+
 const UTBK_NEWS: Array[String] = [
 	"BREAKING: Pendaftar SNBT tembus 800 ribu peserta! Persaingan semakin ketat!",
 	"TIPS: Penalaran Matematika sering jadi batu sandungan, perbanyak latihan soal cerita!",
@@ -104,6 +168,9 @@ var sleep_transition_title: Label
 var sleep_transition_subtitle: Label
 var _sleep_transition_active: bool = false
 var current_location: String = "kelas"
+var player_portrait: Control
+var _portrait_base_y: float = 0.0
+var _portrait_time: float = 0.0
 var awaiting_after_school_choice: bool = false
 var afternoon_destination: String = ""
 var bimbel_visit_count: int = 0
@@ -379,6 +446,7 @@ func _build_money_stat() -> PanelContainer:
 func _build_session_stage() -> void:
 	if stage_container == null:
 		return
+	player_portrait = null
 	for child in stage_container.get_children():
 		if is_instance_valid(child):
 			child.queue_free()
@@ -465,12 +533,62 @@ func _build_morning_scene(stage: Control) -> void:
 	title.add_theme_font_size_override("font_size", 18)
 	title.add_theme_color_override("font_color", Color("#5A321E"))
 	stage.add_child(title)
+	_add_player_portrait(stage)
 	_add_location_action_row(stage)
+
+
+func _add_player_portrait(stage: Control) -> void:
+	var portrait := Control.new()
+	portrait.position = Vector2(1080, 76)
+	portrait.size = Vector2(176, 258)
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait.z_index = 2
+	stage.add_child(portrait)
+	player_portrait = portrait
+	_portrait_base_y = portrait.position.y
+
+	var fallback := StudentPortraitFallback.new()
+	fallback.player_gender = GameData.player_gender
+	fallback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fallback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait.add_child(fallback)
+
+	var texture_rect := TextureRect.new()
+	texture_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	texture_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	texture_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	texture_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	texture_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var portrait_path := (
+		"res://assets/characters/mc_female.png"
+		if GameData.player_gender == "female"
+		else "res://assets/characters/mc_male.png"
+	)
+	if ResourceLoader.exists(portrait_path):
+		var texture := load(portrait_path) as Texture2D
+		if texture != null:
+			texture_rect.texture = texture
+			fallback.visible = false
+	portrait.add_child(texture_rect)
+	_apply_player_portrait_mood()
+
+
+func _apply_player_portrait_mood() -> void:
+	if not is_instance_valid(player_portrait):
+		return
+	var stress_ratio := clampf((float(GameData.stress) - 65.0) / 35.0, 0.0, 1.0)
+	player_portrait.modulate = Color(
+		1.0,
+		1.0 - stress_ratio * 0.1,
+		1.0 - stress_ratio * 0.14,
+		1.0
+	)
 
 
 func _build_after_school_choice_stage(stage: Control) -> void:
 	_add_full_background(stage, Color("#EAD6B7"))
 	_add_room_block(stage, Vector2(0, 360), Vector2(1280, 140), Color("#92400E"))
+	_add_player_portrait(stage)
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -787,6 +905,7 @@ func _build_destination_backdrop(stage: Control, destination: String) -> void:
 	ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(ground)
 	_add_location_switch_button(stage)
+	_add_player_portrait(stage)
 	_add_location_action_row(stage)
 
 
@@ -1205,6 +1324,7 @@ func _build_night_scene(stage: Control) -> void:
 		wood_seam.color = Color("#51362A")
 		wood_seam.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stage.add_child(wood_seam)
+	_add_player_portrait(stage)
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2453,6 +2573,7 @@ func _update_ui() -> void:
 		target_badge.text = "PG\n—"
 	else:
 		target_badge.text = "PG\n%d" % GameData.selected_majors[0]["passing_grade"]
+	_apply_player_portrait_mood()
 
 
 func _refresh_ui() -> void:
@@ -2487,6 +2608,9 @@ func _queue_breaking_news(message: String) -> void:
 
 
 func _process(delta: float) -> void:
+	if is_instance_valid(player_portrait):
+		_portrait_time += delta
+		player_portrait.position.y = _portrait_base_y + sin(_portrait_time * 1.6) * 2.0
 	if news_label == null or news_clip_container == null:
 		return
 	if _marquee_needs_reset:

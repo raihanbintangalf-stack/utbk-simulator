@@ -1,5 +1,69 @@
 extends Control
 
+class StudentPortraitFallback extends Control:
+	var player_gender: String = "male"
+
+	func _draw() -> void:
+		var width := size.x
+		var height := size.y
+		var center_x := width * 0.5
+		draw_circle(Vector2(center_x, height * 0.5), minf(width, height) * 0.48, Color("#F3E9CF"))
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(width * 0.16, height),
+			Vector2(width * 0.22, height * 0.76),
+			Vector2(width * 0.37, height * 0.65),
+			Vector2(width * 0.63, height * 0.65),
+			Vector2(width * 0.78, height * 0.76),
+			Vector2(width * 0.84, height),
+		]), Color("#C2410C"))
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(width * 0.42, height * 0.68),
+			Vector2(center_x, height * 0.78),
+			Vector2(width * 0.58, height * 0.68),
+			Vector2(width * 0.55, height * 0.64),
+			Vector2(width * 0.45, height * 0.64),
+		]), Color("#FDF6E3"))
+		draw_rect(
+			Rect2(width * 0.44, height * 0.52, width * 0.12, height * 0.17),
+			Color("#C98A58")
+		)
+		draw_circle(Vector2(center_x, height * 0.39), width * 0.2, Color("#D9A47F"))
+		var hair_color := Color("#2D1B14")
+		if player_gender == "female":
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(width * 0.29, height * 0.45),
+				Vector2(width * 0.28, height * 0.31),
+				Vector2(width * 0.36, height * 0.2),
+				Vector2(width * 0.62, height * 0.2),
+				Vector2(width * 0.72, height * 0.33),
+				Vector2(width * 0.7, height * 0.55),
+				Vector2(width * 0.62, height * 0.57),
+				Vector2(width * 0.64, height * 0.36),
+				Vector2(width * 0.48, height * 0.32),
+				Vector2(width * 0.36, height * 0.39),
+				Vector2(width * 0.36, height * 0.56),
+			]), hair_color)
+		else:
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(width * 0.31, height * 0.39),
+				Vector2(width * 0.34, height * 0.25),
+				Vector2(width * 0.45, height * 0.2),
+				Vector2(width * 0.61, height * 0.23),
+				Vector2(width * 0.69, height * 0.35),
+				Vector2(width * 0.59, height * 0.33),
+				Vector2(width * 0.48, height * 0.3),
+				Vector2(width * 0.39, height * 0.36),
+			]), hair_color)
+		draw_circle(Vector2(width * 0.43, height * 0.4), width * 0.014, Color("#2D1B14"))
+		draw_circle(Vector2(width * 0.57, height * 0.4), width * 0.014, Color("#2D1B14"))
+		draw_line(
+			Vector2(width * 0.46, height * 0.48),
+			Vector2(width * 0.54, height * 0.48),
+			Color("#92400E"),
+			maxf(1.0, width * 0.012)
+		)
+
+
 const PTNS: Array[String] = [
 	"Universitas Brawijaya",
 	"ITS",
@@ -41,6 +105,9 @@ const ORIGINS: Array[Dictionary] = [
 
 var name_input: LineEdit
 var gender_buttons: Dictionary = {}
+var portrait_frame: PanelContainer
+var portrait_texture: TextureRect
+var portrait_fallback: StudentPortraitFallback
 var origin_buttons: Array[Button] = []
 var origin_summary: Label
 var ptn_selectors: Array[OptionButton] = []
@@ -75,30 +142,38 @@ func _build_ui() -> void:
 
 	var margins := MarginContainer.new()
 	margins.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margins.add_theme_constant_override("margin_left", 30)
-	margins.add_theme_constant_override("margin_top", 20)
-	margins.add_theme_constant_override("margin_right", 30)
-	margins.add_theme_constant_override("margin_bottom", 32)
+	margins.add_theme_constant_override("margin_left", 24)
+	margins.add_theme_constant_override("margin_top", 14)
+	margins.add_theme_constant_override("margin_right", 24)
+	margins.add_theme_constant_override("margin_bottom", 20)
 	add_child(margins)
 
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 12)
+	layout.add_theme_constant_override("separation", 8)
 	margins.add_child(layout)
 
 	layout.add_child(_build_header())
 
+	var form_scroll := ScrollContainer.new()
+	form_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	form_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	form_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	form_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	layout.add_child(form_scroll)
+
 	var cards := HBoxContainer.new()
+	cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cards.add_theme_constant_override("separation", 16)
-	layout.add_child(cards)
+	cards.add_theme_constant_override("separation", 12)
+	form_scroll.add_child(cards)
 	cards.add_child(_build_identity_card())
 	cards.add_child(_build_choices_card())
 
 	start_button = Button.new()
 	start_button.text = "KUNCI PILIHAN & MULAI H-100!"
-	start_button.custom_minimum_size = Vector2(0, 54)
+	start_button.custom_minimum_size = Vector2(0, 50)
 	start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	start_button.add_theme_font_size_override("font_size", 20)
+	start_button.add_theme_font_size_override("font_size", 18)
 	start_button.add_theme_color_override("font_color", Color.WHITE)
 	start_button.add_theme_stylebox_override("normal", _button_style("#16A34A", "#15803D"))
 	start_button.add_theme_stylebox_override("hover", _button_style("#15803D", "#166534"))
@@ -112,8 +187,8 @@ func _build_ui() -> void:
 
 func _build_header() -> Control:
 	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = 76
-	row.add_theme_constant_override("separation", 16)
+	row.custom_minimum_size.y = 66
+	row.add_theme_constant_override("separation", 12)
 
 	var title_column := VBoxContainer.new()
 	title_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -122,19 +197,19 @@ func _build_header() -> Control:
 
 	var title := Label.new()
 	title.text = "PENDAFTARAN SNBT • KUNCI 4 PILIHAN PRODI"
-	title.add_theme_font_size_override("font_size", 25)
+	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", Color("#3E2723"))
 	title_column.add_child(title)
 
 	var subtitle := Label.new()
 	subtitle.text = "Pilihan yang sudah dikunci tidak dapat diubah selama 100 hari perjuangan."
-	subtitle.add_theme_font_size_override("font_size", 15)
+	subtitle.add_theme_font_size_override("font_size", 13)
 	subtitle.add_theme_color_override("font_color", Color("#6D4C41"))
 	title_column.add_child(subtitle)
 
 	var back_button := Button.new()
 	back_button.text = "← KEMBALI"
-	back_button.custom_minimum_size = Vector2(150, 44)
+	back_button.custom_minimum_size = Vector2(150, 40)
 	back_button.add_theme_color_override("font_color", Color("#3E2723"))
 	back_button.add_theme_stylebox_override("normal", _button_style("#FFFBEB", "#92400E"))
 	back_button.add_theme_stylebox_override("hover", _button_style("#FEF3C7", "#92400E"))
@@ -151,7 +226,7 @@ func _build_identity_card() -> PanelContainer:
 	card.size_flags_horizontal = Control.SIZE_FILL
 
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 10)
+	content.add_theme_constant_override("separation", 8)
 	card.add_child(content)
 
 	content.add_child(_make_section_title("IDENTITAS & LATAR BELAKANG"))
@@ -163,7 +238,7 @@ func _build_identity_card() -> PanelContainer:
 
 	name_input = LineEdit.new()
 	name_input.placeholder_text = "Masukkan nama panggilanmu..."
-	name_input.custom_minimum_size.y = 40
+	name_input.custom_minimum_size.y = 36
 	var name_edit_style := _flat_style("#FFFBEB", "#92400E", 2)
 	name_input.add_theme_stylebox_override("normal", name_edit_style)
 	name_input.add_theme_stylebox_override("focus", name_edit_style)
@@ -176,39 +251,48 @@ func _build_identity_card() -> PanelContainer:
 	content.add_child(name_input)
 
 	var avatar_row := HBoxContainer.new()
-	avatar_row.add_theme_constant_override("separation", 12)
+	avatar_row.add_theme_constant_override("separation", 8)
 	content.add_child(avatar_row)
 
-	var portrait := PanelContainer.new()
-	portrait.custom_minimum_size = Vector2(110, 86)
-	portrait.add_theme_stylebox_override("panel", _flat_style("#FDE68A", "#92400E", 2))
-	avatar_row.add_child(portrait)
-	var portrait_label := Label.new()
-	portrait_label.text = "✿\nPEJUANG\nSNBT"
-	portrait_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	portrait_label.add_theme_font_size_override("font_size", 15)
-	portrait_label.add_theme_color_override("font_color", Color("#3E2723"))
-	portrait.add_child(portrait_label)
+	portrait_frame = PanelContainer.new()
+	portrait_frame.custom_minimum_size = Vector2(126, 164)
+	avatar_row.add_child(portrait_frame)
+	var portrait := Control.new()
+	portrait.clip_contents = true
+	portrait.custom_minimum_size = Vector2(112, 150)
+	portrait_frame.add_child(portrait)
+	portrait_fallback = StudentPortraitFallback.new()
+	portrait_fallback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	portrait_fallback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait.add_child(portrait_fallback)
+	portrait_texture = TextureRect.new()
+	portrait_texture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	portrait_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait_texture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	portrait_texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait.add_child(portrait_texture)
 
 	var gender_column := VBoxContainer.new()
 	gender_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gender_column.add_theme_constant_override("separation", 6)
+	gender_column.add_theme_constant_override("separation", 4)
 	avatar_row.add_child(gender_column)
 	var gender_label := Label.new()
-	gender_label.text = "Pilih avatar"
+	gender_label.text = "Jenis Kelamin"
 	gender_label.add_theme_color_override("font_color", Color("#3E2723"))
 	gender_column.add_child(gender_label)
 
 	var gender_row := HBoxContainer.new()
-	gender_row.add_theme_constant_override("separation", 8)
+	gender_row.add_theme_constant_override("separation", 6)
 	gender_column.add_child(gender_row)
 	var gender_group := ButtonGroup.new()
-	for gender in ["Cowok", "Cewek"]:
+	for gender in ["Laki-laki", "Perempuan"]:
 		var button := Button.new()
 		button.text = gender
 		button.toggle_mode = true
 		button.button_group = gender_group
-		button.custom_minimum_size = Vector2(95, 38)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size = Vector2(112, 36)
 		_apply_dark_font_colors(button)
 		button.add_theme_stylebox_override("normal", _button_style("#FFFBEB", "#92400E"))
 		button.add_theme_stylebox_override("hover", _button_style("#FEF3C7", "#92400E"))
@@ -216,7 +300,9 @@ func _build_identity_card() -> PanelContainer:
 		button.pressed.connect(_on_gender_selected.bind(gender))
 		gender_row.add_child(button)
 		gender_buttons[gender] = button
-	gender_buttons["Cowok"].button_pressed = true
+	var initial_gender := "Perempuan" if GameData.player_gender == "female" else "Laki-laki"
+	gender_buttons[initial_gender].button_pressed = true
+	_on_gender_selected(initial_gender)
 
 	content.add_child(_make_section_title("LATAR BELAKANG"))
 	var origin_group := ButtonGroup.new()
@@ -225,7 +311,7 @@ func _build_identity_card() -> PanelContainer:
 		var button := Button.new()
 		button.text = "%s\n%s" % [origin["title"], origin["summary"]]
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.custom_minimum_size = Vector2(0, 61)
+		button.custom_minimum_size = Vector2(0, 56)
 		button.toggle_mode = true
 		button.button_group = origin_group
 		button.add_theme_font_size_override("font_size", 14)
@@ -252,7 +338,7 @@ func _build_choices_card() -> PanelContainer:
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 10)
+	content.add_theme_constant_override("separation", 7)
 	card.add_child(content)
 	content.add_child(_make_section_title("PILIHAN PRODI SNBT (1–4 PRIORITAS)"))
 
@@ -265,8 +351,8 @@ func _build_choices_card() -> PanelContainer:
 
 	for rank in range(1, 5):
 		var slot := HBoxContainer.new()
-		slot.custom_minimum_size.y = 58
-		slot.add_theme_constant_override("separation", 8)
+		slot.custom_minimum_size.y = 52
+		slot.add_theme_constant_override("separation", 6)
 		content.add_child(slot)
 
 		var rank_label := Label.new()
@@ -279,7 +365,7 @@ func _build_choices_card() -> PanelContainer:
 		var ptn := OptionButton.new()
 		ptn.clip_text = true
 		ptn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		ptn.custom_minimum_size = Vector2(185, 40)
+		ptn.custom_minimum_size = Vector2(185, 36)
 		ptn.add_item(EMPTY_OPTION)
 		for university in PTNS:
 			ptn.add_item(university)
@@ -293,7 +379,7 @@ func _build_choices_card() -> PanelContainer:
 		var program := OptionButton.new()
 		program.clip_text = true
 		program.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		program.custom_minimum_size.y = 40
+		program.custom_minimum_size.y = 36
 		program.add_item(EMPTY_OPTION)
 		for item in PROGRAMS:
 			var tier_label: String = item["degree"]
@@ -310,7 +396,7 @@ func _build_choices_card() -> PanelContainer:
 	_update_program_locks()
 	validation_label = Label.new()
 	validation_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	validation_label.custom_minimum_size.y = 40
+	validation_label.custom_minimum_size.y = 34
 	validation_label.add_theme_font_size_override("font_size", 14)
 	content.add_child(validation_label)
 	return card
@@ -320,10 +406,10 @@ func _make_card() -> PanelContainer:
 	var card := PanelContainer.new()
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var style := _flat_style("#FFFBEB", "#92400E", 3)
-	style.content_margin_left = 16
-	style.content_margin_top = 14
-	style.content_margin_right = 16
-	style.content_margin_bottom = 14
+	style.content_margin_left = 12
+	style.content_margin_top = 10
+	style.content_margin_right = 12
+	style.content_margin_bottom = 10
 	card.add_theme_stylebox_override("panel", style)
 	return card
 
@@ -352,6 +438,25 @@ func _button_style(fill: String, border: String) -> StyleBoxFlat:
 	style.content_margin_right = 10
 	style.content_margin_bottom = 6
 	return style
+
+
+func _portrait_frame_style() -> StyleBoxFlat:
+	var accent := "#C2410C" if GameData.player_gender == "female" else "#92400E"
+	var style := _flat_style("#F3E9CF", accent, 3)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 5
+	style.content_margin_top = 5
+	style.content_margin_right = 5
+	style.content_margin_bottom = 5
+	var accent_color := Color(accent)
+	style.shadow_color = Color(accent_color.r, accent_color.g, accent_color.b, 0.16)
+	style.shadow_size = 3
+	style.shadow_offset = Vector2(0, 2)
+	return style
+
+
+func _update_portrait_frame() -> void:
+	portrait_frame.add_theme_stylebox_override("panel", _portrait_frame_style())
 
 
 func _apply_dark_font_colors(button: Button) -> void:
@@ -448,6 +553,29 @@ func _update_program_locks() -> void:
 func _on_gender_selected(gender: String) -> void:
 	for key in gender_buttons:
 		gender_buttons[key].button_pressed = key == gender
+	GameData.player_gender = "female" if gender == "Perempuan" else "male"
+	portrait_fallback.player_gender = GameData.player_gender
+	portrait_fallback.queue_redraw()
+	_update_portrait_frame()
+	_refresh_portrait_preview()
+
+
+func _refresh_portrait_preview() -> void:
+	var portrait_path := (
+		"res://assets/characters/mc_female.png"
+		if GameData.player_gender == "female"
+		else "res://assets/characters/mc_male.png"
+	)
+	if ResourceLoader.exists(portrait_path):
+		var texture := load(portrait_path) as Texture2D
+		if texture != null:
+			portrait_texture.texture = texture
+			portrait_texture.visible = true
+			portrait_fallback.visible = false
+			return
+	portrait_texture.texture = null
+	portrait_texture.visible = false
+	portrait_fallback.visible = true
 
 
 func _on_origin_selected(index: int) -> void:
@@ -584,7 +712,7 @@ func _on_start_pressed() -> void:
 	var origin: Dictionary = ORIGINS[selected_origin]
 	GameData.reset_new_game()
 	GameData.player_name = name_input.text.strip_edges()
-	GameData.avatar_gender = "Cewek" if gender_buttons["Cewek"].button_pressed else "Cowok"
+	GameData.player_gender = "female" if gender_buttons["Perempuan"].button_pressed else "male"
 	GameData.origin_id = origin["id"]
 	GameData.origin_title = origin["title"]
 	GameData.selected_majors = locked_choices
