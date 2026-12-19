@@ -173,6 +173,23 @@ const DAYTIME_STORY_EVENTS: Dictionary = {
 	18: "Langit sore berwarna jingga; kamu mengingat alasan mulai berjuang untuk UTBK.",
 }
 
+const MC_EXPRESSION_TEXTURE_PATHS: Dictionary = {
+	"male": {
+		"normal": "res://assets/characters/mc_male.png",
+		"happy": "res://assets/characters/mc_male_happy.png",
+		"focused": "res://assets/characters/mc_male_focused.png",
+		"tired": "res://assets/characters/mc_male_tired.png",
+		"stressed": "res://assets/characters/mc_male_stressed.png",
+	},
+	"female": {
+		"normal": "res://assets/characters/mc_female.png",
+		"happy": "res://assets/characters/mc_female_happy.png",
+		"focused": "res://assets/characters/mc_female_focused.png",
+		"tired": "res://assets/characters/mc_female_tired.png",
+		"stressed": "res://assets/characters/mc_female_stressed.png",
+	},
+}
+
 var day_label: Label
 var clock_label: Label
 var identity_label: Label
@@ -205,8 +222,10 @@ var phone_current_app: String = "home"
 var _sleep_transition_active: bool = false
 var current_location: String = "kelas"
 var player_portrait: Control
+var player_portrait_texture: TextureRect
 var _portrait_base_y: float = 0.0
 var _portrait_time: float = 0.0
+var _mc_study_session_active: bool = false
 var awaiting_after_school_choice: bool = false
 var afternoon_destination: String = ""
 var bimbel_visit_count: int = 0
@@ -1177,6 +1196,7 @@ func _build_session_stage() -> void:
 		if is_instance_valid(child):
 			child.queue_free()
 	action_buttons.clear()
+	player_portrait_texture = null
 
 	var session_index := GameData.get_session_index()
 	if session_index == 0:
@@ -1295,7 +1315,37 @@ func _add_player_portrait(stage: Control) -> void:
 			texture_rect.texture = texture
 			fallback.visible = false
 	portrait.add_child(texture_rect)
+	player_portrait_texture = texture_rect
+	_update_mc_expression()
 	_apply_player_portrait_mood()
+
+
+func _update_mc_expression() -> void:
+	if not is_instance_valid(player_portrait_texture):
+		return
+
+	var expression := "normal"
+	if GameData.stress >= 70:
+		expression = "stressed"
+	elif GameData.stamina <= 30:
+		expression = "tired"
+	elif GameData.fokus >= 80 and GameData.stress <= 30:
+		expression = "happy"
+	elif _mc_study_session_active or _get_phone_countdown() <= 14:
+		expression = "focused"
+
+	var gender := "female" if GameData.player_gender == "female" else "male"
+	var texture_path := str(
+		MC_EXPRESSION_TEXTURE_PATHS[gender][expression]
+	)
+	if not ResourceLoader.exists(texture_path):
+		push_warning("MC expression texture is unavailable: %s" % texture_path)
+		return
+	var texture := load(texture_path) as Texture2D
+	if texture == null:
+		push_warning("MC expression texture could not be loaded: %s" % texture_path)
+		return
+	player_portrait_texture.texture = texture
 
 
 func _apply_player_portrait_mood() -> void:
@@ -1528,6 +1578,7 @@ func _choose_after_school_destination(location: String, announcement: String) ->
 	current_location = location
 	afternoon_destination = location
 	awaiting_after_school_choice = false
+	_mc_study_session_active = false
 	if location == "bimbel":
 		bimbel_visit_count += 1
 	var daily_logs: Array = GameData.daily_delta.get("daily_logs", [])
@@ -1752,6 +1803,7 @@ func _select_location(location: String) -> void:
 	if GameData.get_session_index() != 1 or not _is_afternoon_location(location):
 		return
 	current_location = location
+	_mc_study_session_active = false
 	_set_news("Berpindah lokasi: %s." % location)
 	call_deferred("_refresh_ui")
 
@@ -3517,6 +3569,7 @@ func _update_ui() -> void:
 	else:
 		target_badge.text = "PG\n%d" % GameData.selected_majors[0]["passing_grade"]
 	_apply_player_portrait_mood()
+	_update_mc_expression()
 
 
 func _refresh_ui() -> void:
@@ -3678,6 +3731,7 @@ func _on_location_action(action: Dictionary) -> void:
 			int(training_result["max"]),
 		]
 
+	_mc_study_session_active = category == "book"
 	var timeline: Array = GameData.daily_delta.get("timeline", [])
 	timeline.append({
 		"time": GameData.get_time_string(),
@@ -3718,7 +3772,10 @@ func _on_location_action(action: Dictionary) -> void:
 
 	GameData.current_hour += 1
 	if GameData.current_hour == 13:
+		_mc_study_session_active = false
 		awaiting_after_school_choice = true
+	elif GameData.current_hour >= 20:
+		_mc_study_session_active = false
 	call_deferred("_refresh_ui")
 	call_deferred("_maybe_trigger_story_event")
 
@@ -3764,6 +3821,7 @@ func _on_sleep_next_day() -> void:
 	GameData.current_day += 1
 	GameData.reset_daily_delta()
 	GameData.current_hour = 7
+	_mc_study_session_active = false
 	current_location = "kelas"
 	awaiting_after_school_choice = false
 	afternoon_destination = ""
@@ -3814,6 +3872,7 @@ func _trigger_burnout() -> void:
 	GameData.stamina = mini(50, maxi(1, GameData.max_stamina))
 	GameData.stress = 40
 	GameData.current_hour = 7
+	_mc_study_session_active = false
 	GameData.reset_daily_delta()
 	current_location = "kelas"
 	awaiting_after_school_choice = false
