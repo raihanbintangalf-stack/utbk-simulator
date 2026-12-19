@@ -93,25 +93,6 @@ class StudentPortraitFallback extends Control:
 		)
 
 
-const PTNS: Array[String] = [
-	"Universitas Brawijaya",
-	"ITS",
-	"UGM",
-	"UI",
-	"ITB",
-	"UNAIR",
-]
-
-const PROGRAMS: Array[Dictionary] = [
-	{"name": "Teknik Komputer", "jenjang": "S1", "degree": "S1", "passing_grade": 665},
-	{"name": "Teknik Informatika", "jenjang": "S1", "degree": "S1", "passing_grade": 710},
-	{"name": "Kedokteran", "jenjang": "S1", "degree": "S1", "passing_grade": 745},
-	{"name": "Manajemen", "jenjang": "S1", "degree": "S1", "passing_grade": 650},
-	{"name": "Teknologi Informasi", "jenjang": "Vokasi", "degree": "D4", "passing_grade": 590},
-	{"name": "Administrasi Bisnis", "jenjang": "Vokasi", "degree": "D3", "passing_grade": 550},
-	{"name": "Akuntansi Terapan", "jenjang": "Vokasi", "degree": "D4", "passing_grade": 580},
-]
-
 const EMPTY_OPTION: String = "-- Kosong / Tidak Memilih --"
 
 const ORIGINS: Array[Dictionary] = [
@@ -142,6 +123,8 @@ var origin_buttons: Array[Button] = []
 var origin_summary: Label
 var ptn_selectors: Array[OptionButton] = []
 var program_selectors: Array[OptionButton] = []
+var ptn_options: Array[Dictionary] = []
+var program_options: Array = []
 var validation_label: Label
 var start_button: Button
 var selected_origin: int = 0
@@ -151,6 +134,7 @@ var _form_valid: bool = false
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	randomize()
+	ptn_options = GameData.get_snbt_ptns()
 	_build_ui()
 
 
@@ -388,8 +372,15 @@ func _build_choices_card() -> PanelContainer:
 	rule.add_theme_font_size_override("font_size", 13)
 	rule.add_theme_color_override("font_color", Color("#6D4C41"))
 	content.add_child(rule)
+	if ptn_options.is_empty():
+		var data_warning := Label.new()
+		data_warning.text = "Data PTN/prodi SNBT tidak tersedia. Periksa file data di res://data/."
+		data_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		data_warning.add_theme_color_override("font_color", Color("#B91C1C"))
+		content.add_child(data_warning)
 
 	for rank in range(1, 5):
+		var slot_index := rank - 1
 		var slot := HBoxContainer.new()
 		slot.custom_minimum_size.y = 52
 		slot.add_theme_constant_override("separation", 6)
@@ -407,11 +398,9 @@ func _build_choices_card() -> PanelContainer:
 		ptn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		ptn.custom_minimum_size = Vector2(185, 36)
 		ptn.add_item(EMPTY_OPTION)
-		for university in PTNS:
-			ptn.add_item(university)
-		ptn.item_selected.connect(func(_index: int) -> void:
-			_on_choice_selection_changed()
-		)
+		for university in ptn_options:
+			ptn.add_item(str(university.get("name", "")))
+		ptn.item_selected.connect(_on_ptn_selected.bind(slot_index))
 		slot.add_child(ptn)
 		ptn_selectors.append(ptn)
 		_configure_option_button(ptn)
@@ -421,16 +410,13 @@ func _build_choices_card() -> PanelContainer:
 		program.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		program.custom_minimum_size.y = 36
 		program.add_item(EMPTY_OPTION)
-		for item in PROGRAMS:
-			var tier_label: String = item["degree"]
-			if item["jenjang"] == "Vokasi":
-				tier_label += " Vokasi"
-			program.add_item("%s (%s) - PG %d" % [item["name"], tier_label, item["passing_grade"]])
+		program.disabled = true
 		program.item_selected.connect(func(_index: int) -> void:
 			_on_choice_selection_changed()
 		)
 		slot.add_child(program)
 		program_selectors.append(program)
+		program_options.append([])
 		_configure_option_button(program)
 
 	_update_program_locks()
@@ -545,6 +531,53 @@ func _on_choice_selection_changed() -> void:
 	_update_validation()
 
 
+func _on_ptn_selected(_selected_index: int, slot_index: int) -> void:
+	_populate_program_options(slot_index)
+	_on_choice_selection_changed()
+
+
+func _populate_program_options(slot_index: int) -> void:
+	var program_selector := program_selectors[slot_index]
+	program_selector.clear()
+	program_selector.add_item(EMPTY_OPTION)
+	program_selector.select(0)
+
+	var selected_ptn := _get_selected_ptn(slot_index)
+	var programs: Array[Dictionary] = []
+	if not selected_ptn.is_empty():
+		programs = GameData.get_snbt_programs(str(selected_ptn.get("id", "")))
+	program_options[slot_index] = programs
+
+	for program in programs:
+		var label := "%s (%s)" % [
+			str(program.get("name", "")),
+			str(program.get("degree", "")),
+		]
+		var passing_grade := int(program.get("passing_grade", 0))
+		if passing_grade > 0:
+			label += " - PG %d" % passing_grade
+		program_selector.add_item(label)
+
+	program_selector.disabled = programs.is_empty()
+
+
+func _get_selected_ptn(slot_index: int) -> Dictionary:
+	var ptn_index := ptn_selectors[slot_index].selected - 1
+	if ptn_index < 0 or ptn_index >= ptn_options.size():
+		return {}
+	return ptn_options[ptn_index]
+
+
+func _get_selected_program(slot_index: int) -> Dictionary:
+	var program_index := program_selectors[slot_index].selected - 1
+	if program_index < 0:
+		return {}
+	var programs: Array = program_options[slot_index]
+	if program_index >= programs.size():
+		return {}
+	return programs[program_index]
+
+
 func _update_program_locks() -> void:
 	for slot_index in range(program_selectors.size()):
 		var other_s1_count := 0
@@ -559,9 +592,11 @@ func _update_program_locks() -> void:
 			if other_ptn_index <= 0 or other_program_index <= 0:
 				continue
 
+			var other_program := _get_selected_program(other_index)
+			if other_program.is_empty():
+				continue
 			other_filled_count += 1
-			var other_program: Dictionary = PROGRAMS[other_program_index - 1]
-			var other_tier: String = other_program["degree"]
+			var other_tier := str(other_program.get("degree", ""))
 			if other_tier == "S1":
 				other_s1_count += 1
 			elif other_tier == "D3":
@@ -570,8 +605,10 @@ func _update_program_locks() -> void:
 		var must_choose_d3 := other_filled_count == 3 and not other_has_d3
 		var current_ptn_index := ptn_selectors[slot_index].selected
 		var program_selector := program_selectors[slot_index]
+		var programs: Array = program_options[slot_index]
 		for item_index in range(1, program_selector.item_count):
-			var tier: String = PROGRAMS[item_index - 1]["degree"]
+			var program: Dictionary = programs[item_index - 1]
+			var tier := str(program.get("degree", ""))
 			var is_locked := (
 				(other_s1_count >= 2 and tier == "S1")
 				or (must_choose_d3 and tier != "D3")
@@ -581,9 +618,12 @@ func _update_program_locks() -> void:
 				for other_index in range(program_selectors.size()):
 					if other_index == slot_index:
 						continue
+					var other_program := _get_selected_program(other_index)
 					if (
 						ptn_selectors[other_index].selected == current_ptn_index
-						and program_selectors[other_index].selected == item_index
+						and not other_program.is_empty()
+						and str(other_program.get("id", ""))
+						== str(program.get("id", ""))
 					):
 						is_locked = true
 						break
@@ -649,8 +689,10 @@ func _analyze_choices() -> Dictionary:
 	for i in range(4):
 		var ptn_index := ptn_selectors[i].selected
 		var program_index := program_selectors[i].selected
-		var ptn_filled := ptn_index > 0
-		var program_filled := program_index > 0
+		var ptn := _get_selected_ptn(i)
+		var program := _get_selected_program(i)
+		var ptn_filled := ptn_index > 0 and not ptn.is_empty()
+		var program_filled := program_index > 0 and not program.is_empty()
 		if ptn_filled != program_filled:
 			incomplete_slot = i + 1
 			continue
@@ -660,9 +702,12 @@ func _analyze_choices() -> Dictionary:
 		if seen_empty:
 			gap_found = true
 
-		var university: String = PTNS[ptn_index - 1]
-		var program: Dictionary = PROGRAMS[program_index - 1]
-		var combination := "%s|%s" % [university, program["name"]]
+		var university := str(ptn.get("name", ""))
+		var program_name := str(program.get("name", ""))
+		var combination := "%s|%s" % [
+			str(ptn.get("id", university)),
+			str(program.get("id", program_name)),
+		]
 		if combinations.has(combination):
 			duplicate_found = true
 		combinations[combination] = true
@@ -670,12 +715,16 @@ func _analyze_choices() -> Dictionary:
 		choices.append({
 			"rank": i + 1,
 			"ptn": university,
-			"prodi": program["name"],
-			"jenjang": program["jenjang"],
-			"passing_grade": program["passing_grade"],
+			"ptn_id": str(ptn.get("id", "")),
+			"prodi": program_name,
+			"prodi_id": str(program.get("id", "")),
+			"kode": str(program.get("kode", "")),
+			"jenjang": str(program.get("jenjang", program.get("degree", ""))),
+			"degree": str(program.get("degree", "")),
+			"passing_grade": int(program.get("passing_grade", 0)),
 		})
 
-		match program["degree"]:
+		match str(program.get("degree", "")):
 			"S1": s1_count += 1
 			"D3": d3_count += 1
 			"D4": d4_count += 1

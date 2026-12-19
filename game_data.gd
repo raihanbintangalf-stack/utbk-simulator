@@ -1,5 +1,10 @@
 extends Node
 
+const SNBT_DATA_PATHS: Array[String] = [
+	"res://data/utbk_simulator_data.json",
+	"res://utbk_simulator_data.json",
+]
+
 const SUBTEST_INFO: Dictionary = {
 	"PU": {"name": "Penalaran Umum", "color": "#2563EB"},
 	"PK": {"name": "Pengetahuan Kuantitatif", "color": "#7C3AED"},
@@ -15,6 +20,8 @@ var player_gender: String = "male"
 var origin_id: String = "ambis"
 var origin_title: String = ""
 var selected_majors: Array[Dictionary] = []
+var snbt_ptns: Array[Dictionary] = []
+var snbt_data_loaded: bool = false
 
 var current_day: int = 1
 var current_hour: int = 7
@@ -59,6 +66,192 @@ var daily_delta: Dictionary = {
 	"uang": 0,
 	"events": []
 }
+
+
+func _ready() -> void:
+	load_snbt_data()
+
+
+func load_snbt_data() -> bool:
+	var last_error := "SNBT data file was not found in the supported locations."
+	for data_path in SNBT_DATA_PATHS:
+		if not FileAccess.file_exists(data_path):
+			continue
+
+		var file := FileAccess.open(data_path, FileAccess.READ)
+		if file == null:
+			last_error = "Unable to open SNBT data file: %s" % data_path
+			continue
+
+		var parser := JSON.new()
+		var parse_error := parser.parse(file.get_as_text())
+		if parse_error != OK:
+			last_error = (
+				"Invalid SNBT JSON in %s at line %d: %s"
+				% [data_path, parser.get_error_line(), parser.get_error_message()]
+			)
+			continue
+
+		var root: Variant = parser.data
+		if not (root is Dictionary):
+			last_error = "SNBT data root must be a JSON object: %s" % data_path
+			continue
+
+		var raw_ptns: Variant = _get_data_field(
+			root, ["ptn", "ptns", "universities", "institutions"]
+		)
+		if not (raw_ptns is Array):
+			last_error = "SNBT data has no PTN array: %s" % data_path
+			continue
+
+		var loaded_ptns: Array[Dictionary] = []
+		for raw_ptn: Variant in raw_ptns:
+			if not (raw_ptn is Dictionary):
+				continue
+
+			var ptn_flag: Variant = _get_data_field(
+				raw_ptn, ["jalur_snbt", "snbt", "is_snbt"]
+			)
+			if ptn_flag != null and not _data_value_is_true(ptn_flag):
+				continue
+
+			var ptn_name_value: Variant = _get_data_field(
+				raw_ptn, ["nama", "name", "ptn_name", "university"]
+			)
+			var raw_programs: Variant = _get_data_field(
+				raw_ptn, ["prodi", "programs", "program_studi", "majors"]
+			)
+			if ptn_name_value == null:
+				continue
+			var ptn_name := str(ptn_name_value).strip_edges()
+			if ptn_name.is_empty() or not (raw_programs is Array):
+				continue
+
+			var programs: Array[Dictionary] = []
+			for raw_program: Variant in raw_programs:
+				if not (raw_program is Dictionary):
+					continue
+
+				var program_route_value: Variant = _get_data_field(
+					raw_program, ["jalur", "route", "admission_path"]
+				)
+				var program_route := ""
+				if program_route_value != null:
+					program_route = str(program_route_value).strip_edges().to_upper()
+				if not program_route.is_empty() and not program_route.contains("SNBT"):
+					continue
+
+				var program_name_value: Variant = _get_data_field(
+					raw_program, ["nama", "name", "program_name", "prodi_name"]
+				)
+				if program_name_value == null:
+					continue
+				var program_name := str(program_name_value).strip_edges()
+				var degree := _normalize_degree(
+					str(
+						_get_data_field(
+							raw_program, ["jenjang", "degree", "level", "degree_level"]
+						)
+					)
+				)
+				var grade_value: Variant = _get_data_field(
+					raw_program,
+					["passing_grade", "passinggrade", "pass_grade", "pg"]
+				)
+				if (
+					program_name.is_empty()
+					or not ["S1", "D3", "D4"].has(degree)
+					or grade_value == null
+					or int(grade_value) <= 0
+				):
+					continue
+
+				programs.append({
+					"id": str(
+						_get_data_field(
+							raw_program, ["id", "prodi_id", "program_id"],
+							program_name
+						)
+					),
+					"kode": str(
+						_get_data_field(raw_program, ["kode", "code", "program_code"], "")
+					),
+					"name": program_name,
+					"jenjang": degree,
+					"degree": degree,
+					"passing_grade": int(grade_value),
+				})
+
+			if programs.is_empty():
+				continue
+			loaded_ptns.append({
+				"id": str(
+					_get_data_field(raw_ptn, ["id", "ptn_id", "kode"], ptn_name)
+				),
+				"name": ptn_name,
+				"prodi": programs,
+			})
+
+		if loaded_ptns.is_empty():
+			last_error = "No valid SNBT PTNs or programs were found in %s." % data_path
+			continue
+
+		snbt_ptns = loaded_ptns
+		snbt_data_loaded = true
+		return true
+
+	push_error(last_error)
+	snbt_ptns.clear()
+	snbt_data_loaded = false
+	return false
+
+
+func get_snbt_ptns() -> Array[Dictionary]:
+	return snbt_ptns.duplicate()
+
+
+func get_snbt_programs(ptn_id: String) -> Array[Dictionary]:
+	for ptn in snbt_ptns:
+		if str(ptn.get("id", "")) == ptn_id:
+			var programs: Array[Dictionary] = ptn.get("prodi", [])
+			return programs.duplicate()
+	return []
+
+
+func _get_data_field(
+	record: Dictionary, aliases: Array[String], fallback: Variant = null
+) -> Variant:
+	for alias in aliases:
+		if record.has(alias):
+			return record[alias]
+
+	for key in record:
+		var normalized_key := _normalize_field_name(str(key))
+		for alias in aliases:
+			if normalized_key == _normalize_field_name(alias):
+				return record[key]
+	return fallback
+
+
+func _normalize_field_name(field_name: String) -> String:
+	return field_name.to_lower().replace("_", "").replace("-", "").replace(" ", "")
+
+
+func _data_value_is_true(value: Variant) -> bool:
+	if value is bool:
+		return value
+	return not ["", "0", "false", "no", "tidak"].has(str(value).strip_edges().to_lower())
+
+
+func _normalize_degree(value: String) -> String:
+	var degree := value.strip_edges().to_upper().replace("-", "")
+	if degree.contains("S1") or degree == "SARJANA":
+		return "S1"
+	if degree.contains("D3") or degree.contains("DIII"):
+		return "D3"
+	if degree.contains("D4") or degree.contains("DIV"):
+		return "D4"
+	return degree
 
 
 func reset_new_game() -> void:
