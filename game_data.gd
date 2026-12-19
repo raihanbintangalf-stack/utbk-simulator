@@ -15,6 +15,149 @@ const SUBTEST_INFO: Dictionary = {
 	"LBE": {"name": "Literasi Bahasa Inggris", "color": "#047857"},
 }
 
+const SUBTEST_TOPICS: Dictionary = {
+	"PU": [
+		"Silogisme Dasar",
+		"Logika Deduktif",
+		"Logika Induktif",
+		"Analogi Verbal",
+		"Pola Bilangan",
+		"Penalaran Analitis",
+		"Penarikan Kesimpulan",
+		"Evaluasi Argumen",
+		"Logika Kompleks",
+		"Penalaran Abstrak",
+		"Inferensi Kompleks",
+	],
+	"PPU": [
+		"Makna Kata",
+		"Sinonim Antonim",
+		"Makna Kontekstual",
+		"Hubungan Kalimat",
+		"Informasi Tersurat",
+		"Gagasan Utama",
+		"Informasi Tersirat",
+		"Tujuan Penulis",
+		"Perbandingan Teks",
+		"Analisis Wacana",
+		"Interpretasi Kompleks",
+	],
+	"PBM": [
+		"Struktur Kalimat",
+		"Kalimat Efektif",
+		"Ejaan Bahasa",
+		"Kata Baku",
+		"Tanda Baca",
+		"Konjungsi Kalimat",
+		"Struktur Paragraf",
+		"Kepaduan Paragraf",
+		"Perbaikan Kalimat",
+		"Analisis Wacana",
+		"Penyuntingan Kompleks",
+	],
+	"PK": [
+		"Operasi Hitung",
+		"Pecahan Desimal",
+		"Perbandingan Rasio",
+		"Aljabar Dasar",
+		"Persamaan Linear",
+		"Pertidaksamaan Linear",
+		"Barisan Deret",
+		"Statistika Dasar",
+		"Peluang Kombinatorika",
+		"Geometri Lanjut",
+		"Optimasi Matematis",
+	],
+	"LBI": [
+		"Pemahaman Teks",
+		"Informasi Penting",
+		"Ide Pokok",
+		"Makna Kata",
+		"Informasi Tersirat",
+		"Kesimpulan Bacaan",
+		"Tujuan Penulis",
+		"Perbandingan Teks",
+		"Evaluasi Argumen",
+		"Analisis Wacana",
+		"Interpretasi Kritis",
+	],
+	"LBE": [
+		"Basic Vocabulary",
+		"Basic Grammar",
+		"Reading Comprehension",
+		"Main Idea",
+		"Contextual Meaning",
+		"Text Inference",
+		"Author Purpose",
+		"Text Comparison",
+		"Argument Analysis",
+		"Advanced Reading",
+		"Critical Interpretation",
+	],
+	"PM": [
+		"Operasi Kontekstual",
+		"Aritmetika Sosial",
+		"Perbandingan Senilai",
+		"Pemodelan Matematika",
+		"Persamaan Kontekstual",
+		"Interpretasi Grafik",
+		"Statistika Terapan",
+		"Peluang Kontekstual",
+		"Geometri Terapan",
+		"Pemecahan Masalah",
+		"Optimasi Matematis",
+	],
+}
+
+const BIMBEL_OPTIONS: Dictionary = {
+	"ruangbelajar": {
+		"name": "RuangBelajar — Online",
+		"cost": 150000,
+		"duration_days": 14,
+		"study_bonus": 1,
+		"study_location": "anywhere",
+		"stamina_cost_multiplier": 0.9,
+		"stress_multiplier": 1.0,
+		"bonus_subtests": [],
+		"pros": [
+			"Bisa belajar dari mana saja.",
+			"Biaya stamina belajar 10% lebih hemat.",
+			"Bonus +1 poin belajar.",
+		],
+		"cons": ["Bonus lebih kecil daripada les offline."],
+	},
+	"ganeshapro": {
+		"name": "Ganesha Pro — Reguler",
+		"cost": 350000,
+		"duration_days": 14,
+		"study_bonus": 2,
+		"study_location": "bimbel",
+		"stamina_cost_multiplier": 1.1,
+		"stress_multiplier": 1.0,
+		"bonus_subtests": [],
+		"pros": [
+			"Bonus +2 poin belajar untuk semua subtes di Bimbel.",
+			"Program reguler yang seimbang.",
+		],
+		"cons": ["Latihan di Bimbel sedikit lebih menguras stamina."],
+	},
+	"intensif": {
+		"name": "IntenSif — Kilat",
+		"cost": 600000,
+		"duration_days": 14,
+		"study_bonus": 3,
+		"study_location": "bimbel",
+		"stamina_cost_multiplier": 1.0,
+		"stress_multiplier": 1.1,
+		"bonus_subtests": ["PK", "PM", "LBE"],
+		"pros": [
+			"Bonus +3 poin belajar di Bimbel.",
+			"Bonus ekstra untuk PK, PM, dan LBE.",
+		],
+		"cons": ["Stres belajar di Bimbel meningkat 10% lebih cepat."],
+	},
+}
+
 var player_name: String = ""
 var player_gender: String = "male"
 var origin_id: String = "ambis"
@@ -22,6 +165,10 @@ var origin_title: String = ""
 var selected_majors: Array[Dictionary] = []
 var snbt_ptns: Array[Dictionary] = []
 var snbt_data_loaded: bool = false
+var active_bimbel_id: String = ""
+var bimbel_days_left: int = 0
+var gym_membership_days_left: int = 0
+var gym_membership_tier: String = ""
 
 var current_day: int = 1
 var current_hour: int = 7
@@ -273,6 +420,55 @@ func get_session_index() -> int:
 	return 2
 
 
+func get_subtest_topic(subtest: String, level: int) -> String:
+	var topics: Array = SUBTEST_TOPICS.get(subtest, [])
+	if topics.is_empty():
+		push_warning("No study topics are defined for UTBK subtest: %s" % subtest)
+		return "Topik belum tersedia"
+
+	var topic_index := clampi(level, 0, 10)
+	if topic_index >= topics.size():
+		push_warning("UTBK topic mapping is incomplete for subtest: %s" % subtest)
+		return "Topik belum tersedia"
+	return str(topics[topic_index])
+
+
+func get_active_bimbel_option() -> Dictionary:
+	if bimbel_days_left <= 0 or not BIMBEL_OPTIONS.has(active_bimbel_id):
+		return {}
+	return BIMBEL_OPTIONS[active_bimbel_id]
+
+
+func get_active_bimbel_study_bonus(subtest_code: String, location: String) -> int:
+	var option := get_active_bimbel_option()
+	if option.is_empty():
+		return 0
+	var study_location := str(option.get("study_location", "bimbel"))
+	if study_location != "anywhere" and location != study_location:
+		return 0
+
+	var bonus := int(option.get("study_bonus", 0))
+	var bonus_subtests: Array = option.get("bonus_subtests", [])
+	if bonus_subtests.has(subtest_code):
+		bonus += 1
+	return bonus
+
+
+func advance_subscription_days(days: int = 1) -> void:
+	var elapsed_days := maxi(0, days)
+	if elapsed_days == 0:
+		return
+
+	bimbel_days_left = maxi(0, bimbel_days_left - elapsed_days)
+	if bimbel_days_left == 0:
+		active_bimbel_id = ""
+	gym_membership_days_left = maxi(
+		0, gym_membership_days_left - elapsed_days
+	)
+	if gym_membership_days_left == 0:
+		gym_membership_tier = ""
+
+
 func train_subtest(subtest_code: String, base_gain: int) -> Dictionary:
 	if not SUBTEST_INFO.has(subtest_code):
 		push_error("Unknown UTBK subtest code: %s" % subtest_code)
@@ -480,6 +676,10 @@ func _reset_core_stats() -> void:
 	stress = 10
 	uang_saku = 50000
 	skor_tryout = 450
+	active_bimbel_id = ""
+	bimbel_days_left = 0
+	gym_membership_days_left = 0
+	gym_membership_tier = ""
 	_reset_subtest_state()
 	skill_levels = {"book": 0, "muscle": 0, "coin": 0}
 	skill_exp = {"book": 0, "muscle": 0, "coin": 0}

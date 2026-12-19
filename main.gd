@@ -119,6 +119,35 @@ class StudentPortraitFallback extends Control:
 		)
 
 
+const GYM_MEMBERSHIP_OPTIONS: Array[Dictionary] = [
+	{
+		"id": "majapahit",
+		"duration_days": 14,
+		"cost": 100000,
+		"title": "Gym Majapahit — Reguler",
+		"pros": [
+			"Biaya stamina olahraga di Gym 20% lebih hemat",
+			"Harga terjangkau untuk pelajar.",
+		],
+		"cons": [
+			"Alat terbatas",
+			"pemulihan stres sedikit lebih lambat.",
+		],
+	},
+	{
+		"id": "premium",
+		"duration_days": 14,
+		"cost": 280000,
+		"title": "Gym Premium — Eksklusif",
+		"pros": [
+			"Biaya stamina olahraga 35% lebih hemat",
+			"Pemulihan stres lebih cepat & bonus Fokus setelah latihan.",
+		],
+		"cons": ["Biaya langganan cukup mahal."],
+	},
+]
+
+
 const UTBK_NEWS: Array[String] = [
 	"BREAKING: Pendaftar SNBT tembus 800 ribu peserta! Persaingan semakin ketat!",
 	"TIPS: Penalaran Matematika sering jadi batu sandungan, perbanyak latihan soal cerita!",
@@ -161,11 +190,18 @@ var news_label: Label
 var news_clip_container: Control
 var breaking_news_queue: Array[String] = []
 var stage_container: Control
+var location_background_rect: TextureRect
+var location_background_scrim: ColorRect
 var action_buttons: Array[Button] = []
 var modal_overlay: Control
 var sleep_transition_overlay: ColorRect
 var sleep_transition_title: Label
 var sleep_transition_subtitle: Label
+var phone_button: Button
+var phone_overlay: Control
+var phone_app_container: VBoxContainer
+var phone_status_time_label: Label
+var phone_current_app: String = "home"
 var _sleep_transition_active: bool = false
 var current_location: String = "kelas"
 var player_portrait: Control
@@ -193,6 +229,21 @@ func _build_ui() -> void:
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(background)
 
+	location_background_rect = TextureRect.new()
+	location_background_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	location_background_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	location_background_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	location_background_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	location_background_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	location_background_rect.visible = false
+	add_child(location_background_rect)
+
+	location_background_scrim = ColorRect.new()
+	location_background_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	location_background_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	location_background_scrim.visible = false
+	add_child(location_background_scrim)
+
 	var layout := VBoxContainer.new()
 	layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layout.add_theme_constant_override("separation", 0)
@@ -208,6 +259,7 @@ func _build_ui() -> void:
 	_build_session_stage()
 	layout.add_child(_build_news_ticker())
 	_build_sleep_transition_overlay()
+	_build_phone_button()
 
 
 func _build_sleep_transition_overlay() -> void:
@@ -250,6 +302,679 @@ func _build_sleep_transition_overlay() -> void:
 	sleep_transition_subtitle.modulate.a = 0.0
 	sleep_transition_subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	message.add_child(sleep_transition_subtitle)
+
+
+func _build_phone_button() -> void:
+	phone_button = Button.new()
+	phone_button.text = "HP"
+	phone_button.tooltip_text = "Buka smartphone"
+	phone_button.position = Vector2(20, 150)
+	phone_button.size = Vector2(58, 42)
+	phone_button.custom_minimum_size = Vector2(58, 42)
+	phone_button.z_index = 10
+	phone_button.add_theme_font_size_override("font_size", 16)
+	phone_button.add_theme_font_override("font", _make_bold_ui_font())
+	phone_button.add_theme_color_override("font_color", Color("#FDF6E3"))
+	phone_button.add_theme_color_override("font_hover_color", Color("#FDF6E3"))
+	phone_button.add_theme_color_override("font_pressed_color", Color("#FDF6E3"))
+	phone_button.add_theme_stylebox_override(
+		"normal", _panel_style(Color("#2D1B14"), Color("#C2410C"), 2, 8, 5)
+	)
+	phone_button.add_theme_stylebox_override(
+		"hover", _panel_style(Color("#4A2A20"), Color("#C2410C"), 2, 8, 5)
+	)
+	phone_button.add_theme_stylebox_override(
+		"pressed", _panel_style(Color("#1C100C"), Color("#92400E"), 2, 8, 5)
+	)
+	phone_button.pressed.connect(_toggle_phone)
+	add_child(phone_button)
+
+
+func _toggle_phone() -> void:
+	if is_instance_valid(phone_overlay):
+		_close_phone()
+		return
+	phone_current_app = "home"
+	_create_phone_overlay()
+
+
+func _create_phone_overlay() -> void:
+	phone_overlay = Control.new()
+	phone_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	phone_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	phone_overlay.z_index = 30
+	add_child(phone_overlay)
+
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.08, 0.045, 0.03, 0.72)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	phone_overlay.add_child(backdrop)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	phone_overlay.add_child(center)
+
+	var phone_frame_path := "res://assets/ui/layout_HP_2.png"
+	var phone_frame_texture: Texture2D
+	var dark_phone_frame := false
+	if ResourceLoader.exists(phone_frame_path):
+		phone_frame_texture = load(phone_frame_path) as Texture2D
+		dark_phone_frame = phone_frame_texture != null
+	if phone_frame_texture == null:
+		push_warning(
+			"Phone frame image is unavailable: %s. Falling back to layout_HP.png."
+			% phone_frame_path
+		)
+		phone_frame_path = "res://assets/ui/layout_HP.png"
+		if ResourceLoader.exists(phone_frame_path):
+			phone_frame_texture = load(phone_frame_path) as Texture2D
+	if phone_frame_texture == null:
+		push_warning("No smartphone frame image could be loaded.")
+
+	var phone_frame_height := 710.0
+	var phone_ui_scale := phone_frame_height / 650.0
+	var phone_frame_size := Vector2(548, 735)
+	if phone_frame_texture != null:
+		phone_frame_size = Vector2(phone_frame_texture.get_size())
+	var phone_shell_size := Vector2(
+		phone_frame_size.x * phone_frame_height / phone_frame_size.y,
+		phone_frame_height
+	)
+	var phone_shell := Control.new()
+	phone_shell.custom_minimum_size = phone_shell_size
+	phone_shell.clip_contents = true
+	center.add_child(phone_shell)
+
+	var screen := PanelContainer.new()
+	screen.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	screen.position = Vector2(45, 35)
+	screen.size = Vector2(325, 660)
+	screen.z_index = 1
+	screen.custom_minimum_size = Vector2.ZERO
+	screen.mouse_filter = Control.MOUSE_FILTER_STOP
+	screen.clip_contents = true
+	var screen_style := _panel_style(
+		Color("#121214"), Color("#121214"), 0, roundi(28 * phone_ui_scale), 0
+	)
+	screen_style.content_margin_left = 19 * phone_ui_scale
+	screen_style.content_margin_top = 10 * phone_ui_scale
+	screen_style.content_margin_right = 19 * phone_ui_scale
+	screen_style.content_margin_bottom = 6 * phone_ui_scale
+	screen.add_theme_stylebox_override("panel", screen_style)
+	phone_shell.add_child(screen)
+
+	var screen_content := VBoxContainer.new()
+	screen_content.add_theme_constant_override(
+		"separation", roundi(5 * phone_ui_scale)
+	)
+	screen.add_child(screen_content)
+
+	phone_app_container = VBoxContainer.new()
+	phone_app_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	phone_app_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	phone_app_container.add_theme_constant_override(
+		"separation", roundi(6 * phone_ui_scale)
+	)
+	screen_content.add_child(phone_app_container)
+
+	var navigation_bar := HBoxContainer.new()
+	navigation_bar.custom_minimum_size.y = 26 * phone_ui_scale
+	navigation_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	navigation_bar.size_flags_vertical = Control.SIZE_SHRINK_END
+	navigation_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	navigation_bar.add_theme_constant_override(
+		"separation", roundi(22 * phone_ui_scale)
+	)
+	screen_content.add_child(navigation_bar)
+	for nav_item in [
+		{"text": "III", "tooltip": "Terbaru", "method": "_open_phone_app_home"},
+		{"text": "O", "tooltip": "Home", "method": "_handle_phone_home_or_close"},
+		{"text": "<", "tooltip": "Back", "method": "_handle_phone_home_or_close"},
+	]:
+		var nav_button := Button.new()
+		nav_button.text = str(nav_item["text"])
+		nav_button.tooltip_text = str(nav_item["tooltip"])
+		nav_button.flat = true
+		nav_button.custom_minimum_size = Vector2(36, 24) * phone_ui_scale
+		nav_button.add_theme_font_size_override(
+			"font_size", roundi(14 * phone_ui_scale)
+		)
+		nav_button.add_theme_color_override("font_color", Color("#E4E4E7"))
+		nav_button.add_theme_color_override("font_hover_color", Color("#FFFFFF"))
+		nav_button.add_theme_color_override("font_pressed_color", Color("#A1A1AA"))
+		nav_button.pressed.connect(
+			Callable(self, str(nav_item["method"]))
+		)
+		navigation_bar.add_child(nav_button)
+
+	var phone_frame := TextureRect.new()
+	phone_frame.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	phone_frame.position = Vector2(-50, -42)
+	phone_frame.size = Vector2(514, 818)
+	phone_frame.texture = phone_frame_texture
+	phone_frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	phone_frame.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	phone_frame.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	phone_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	phone_frame.z_index = 0
+	if phone_frame.texture == null:
+		push_warning("No smartphone frame image could be loaded.")
+	else:
+		var frame_shader := Shader.new()
+		if dark_phone_frame:
+			frame_shader.code = """
+				shader_type canvas_item;
+
+				void fragment() {
+					vec4 frame_color = texture(TEXTURE, UV) * COLOR;
+					float inside_screen_x = step(0.24, UV.x) * (1.0 - step(0.86, UV.x));
+					float inside_screen_y = step(0.11, UV.y) * (1.0 - step(0.93, UV.y));
+					float darkest_channel = max(frame_color.r, max(frame_color.g, frame_color.b));
+					float screen_mask = 1.0 - smoothstep(0.09, 0.22, darkest_channel);
+					frame_color.a *= 1.0 - inside_screen_x * inside_screen_y * screen_mask;
+					COLOR = frame_color;
+				}
+			"""
+		else:
+			frame_shader.code = """
+				shader_type canvas_item;
+
+				void fragment() {
+					vec4 frame_color = texture(TEXTURE, UV) * COLOR;
+					float white_level = min(frame_color.r, min(frame_color.g, frame_color.b));
+					float screen_mask = smoothstep(0.88, 0.98, white_level);
+					frame_color.a *= 1.0 - screen_mask;
+					COLOR = frame_color;
+				}
+			"""
+		var frame_material := ShaderMaterial.new()
+		frame_material.shader = frame_shader
+		phone_frame.material = frame_material
+	phone_shell.add_child(phone_frame)
+	var status_mask := ColorRect.new()
+	status_mask.position = Vector2(99, 4)
+	status_mask.size = Vector2(27, 19)
+	status_mask.color = Color("#09090B")
+	status_mask.z_index = 2
+	status_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	phone_shell.add_child(status_mask)
+	phone_status_time_label = Label.new()
+	phone_status_time_label.position = Vector2(-29, 8)
+	phone_status_time_label.size = Vector2(38, 28)
+	phone_status_time_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	phone_status_time_label.add_theme_font_size_override(
+		"font_size", roundi(11 * phone_ui_scale)
+	)
+	phone_status_time_label.add_theme_font_override("font", _make_bold_ui_font())
+	phone_status_time_label.add_theme_color_override("font_color", Color("#F4F4F5"))
+	phone_status_time_label.z_index = 1
+	phone_status_time_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status_mask.add_child(phone_status_time_label)
+	_update_phone_status()
+	_render_phone_app()
+
+
+func _close_phone() -> void:
+	if is_instance_valid(phone_overlay):
+		phone_overlay.queue_free()
+	phone_overlay = null
+	phone_app_container = null
+	phone_status_time_label = null
+	phone_current_app = "home"
+
+
+func _get_phone_countdown() -> int:
+	return maxi(0, GameData.max_days - GameData.current_day + 1)
+
+
+func _update_phone_status() -> void:
+	if (
+		not is_instance_valid(phone_overlay)
+		or not is_instance_valid(phone_status_time_label)
+	):
+		return
+	phone_status_time_label.text = GameData.get_time_string().replace(" WIB", "")
+
+
+func _render_phone_app() -> void:
+	if not is_instance_valid(phone_app_container):
+		return
+	for child in phone_app_container.get_children():
+		phone_app_container.remove_child(child)
+		child.queue_free()
+	phone_app_container.alignment = BoxContainer.ALIGNMENT_BEGIN
+	match phone_current_app:
+		"bimbel":
+			_render_phone_bimbel()
+		"gym":
+			_render_phone_gym()
+		"kalender":
+			_render_phone_calendar()
+		_:
+			_render_phone_home()
+
+
+func _render_phone_home() -> void:
+	phone_app_container.alignment = BoxContainer.ALIGNMENT_CENTER
+	var heading := _phone_label("Aplikasi", 19, Color("#F4F4F5"), true)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	phone_app_container.add_child(heading)
+	var subtitle := _phone_label(
+		"Kelola kegiatan dan langgananmu.", 12, Color("#A1A1AA")
+	)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	phone_app_container.add_child(subtitle)
+
+	var app_row := HBoxContainer.new()
+	app_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	app_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	app_row.add_theme_constant_override("separation", 8)
+	phone_app_container.add_child(app_row)
+	_add_phone_app_icon(app_row, "B", "Bimbel", "#C2410C", "bimbel")
+	_add_phone_app_icon(app_row, "G", "Gym", "#D97706", "gym")
+	_add_phone_app_icon(app_row, "K", "Kalender", "#15803D", "kalender")
+
+
+func _add_phone_app_icon(
+	row: HBoxContainer,
+	letter: String,
+	title: String,
+	accent: String,
+	app_id: String
+) -> void:
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(0, 104)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.size_flags_stretch_ratio = 1.0
+	button.add_theme_stylebox_override(
+		"normal", _panel_style(Color("#222226"), Color("#3A3A40"), 1, 12, 4)
+	)
+	button.add_theme_stylebox_override(
+		"hover", _panel_style(Color("#27272A"), Color(accent), 2, 12, 4)
+	)
+	button.add_theme_stylebox_override(
+		"pressed", _panel_style(Color("#3A3A40"), Color(accent), 2, 12, 4)
+	)
+	button.pressed.connect(Callable(self, "_open_phone_app").bind(app_id))
+	row.add_child(button)
+
+	var content := VBoxContainer.new()
+	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 5)
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(content)
+	var icon_center := CenterContainer.new()
+	icon_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(icon_center)
+	var icon := PanelContainer.new()
+	icon.custom_minimum_size = Vector2(48, 48)
+	icon.add_theme_stylebox_override(
+		"panel", _panel_style(Color(accent), Color(accent), 1, 24, 2)
+	)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_center.add_child(icon)
+	var icon_label := _phone_label(letter, 20, Color("#FDF6E3"), true)
+	icon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	icon_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	icon.add_child(icon_label)
+	var title_label := _phone_label(title, 11, Color("#F4F4F5"), true)
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(title_label)
+
+
+func _open_phone_app(app_id: String) -> void:
+	if app_id not in ["bimbel", "gym", "kalender"]:
+		return
+	phone_current_app = app_id
+	_render_phone_app()
+
+
+func _add_phone_app_header(title: String) -> void:
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 7)
+	phone_app_container.add_child(header)
+	var back_button := Button.new()
+	back_button.text = "< Home"
+	back_button.custom_minimum_size = Vector2(88, 36)
+	back_button.add_theme_font_size_override("font_size", 14)
+	back_button.add_theme_color_override("font_color", Color("#F4F4F5"))
+	back_button.add_theme_color_override("font_hover_color", Color("#F4F4F5"))
+	back_button.add_theme_color_override("font_pressed_color", Color("#F4F4F5"))
+	back_button.add_theme_stylebox_override(
+		"normal", _panel_style(Color("#222226"), Color("#3A3A40"), 1, 7, 6)
+	)
+	back_button.add_theme_stylebox_override(
+		"hover", _panel_style(Color("#27272A"), Color("#C2410C"), 1, 7, 6)
+	)
+	back_button.pressed.connect(Callable(self, "_open_phone_app_home"))
+	header.add_child(back_button)
+	var title_label := _phone_label(title, 23, Color("#F4F4F5"), true)
+	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(title_label)
+
+
+func _open_phone_app_home() -> void:
+	phone_current_app = "home"
+	_render_phone_app()
+
+
+func _handle_phone_home_or_close() -> void:
+	if phone_current_app == "home":
+		_close_phone()
+		return
+	_open_phone_app_home()
+
+
+func _phone_scroll_body() -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	phone_app_container.add_child(scroll)
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 14)
+	scroll.add_child(body)
+	return body
+
+
+func _render_phone_bimbel() -> void:
+	_add_phone_app_header("Bimbel")
+	var body := _phone_scroll_body()
+	for package_id in ["ruangbelajar", "ganeshapro", "intensif"]:
+		var option: Dictionary = GameData.BIMBEL_OPTIONS[package_id]
+		_add_phone_bimbel_card(body, package_id, option)
+
+
+func _add_phone_bimbel_card(
+	parent: VBoxContainer, package_id: String, option: Dictionary
+) -> void:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override(
+		"panel", _panel_style(Color("#222226"), Color("#3A3A40"), 1, 9, 13)
+	)
+	parent.add_child(card)
+
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 5)
+	card.add_child(content)
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 6)
+	content.add_child(title_row)
+	var title := _phone_label(
+		str(option["name"]), 18, Color("#F4F4F5"), true
+	)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(title)
+	if GameData.active_bimbel_id == package_id and GameData.bimbel_days_left > 0:
+		var active_badge := _phone_label(
+			"AKTIF %dH" % GameData.bimbel_days_left, 11, Color("#4ADE80"), true
+		)
+		title_row.add_child(active_badge)
+
+	var cost_line := _phone_label(
+		"Rp %s  •  %d hari" % [
+			_format_money(int(option["cost"])),
+			int(option["duration_days"]),
+		],
+		14,
+		Color("#A1A1AA")
+	)
+	content.add_child(cost_line)
+	var pros: Array = option.get("pros", [])
+	var cons: Array = option.get("cons", [])
+	var pros_text := PackedStringArray()
+	var cons_text := PackedStringArray()
+	for pro in pros:
+		pros_text.append(str(pro))
+	for con in cons:
+		cons_text.append(str(con))
+	var pros_label := _phone_label(
+		"+ %s" % "; ".join(pros_text), 13, Color("#4ADE80")
+	)
+	pros_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pros_label.add_theme_constant_override("line_spacing", 3)
+	content.add_child(pros_label)
+	var cons_label := _phone_label(
+		"− %s" % "; ".join(cons_text), 13, Color("#F87171")
+	)
+	cons_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cons_label.add_theme_constant_override("line_spacing", 3)
+	content.add_child(cons_label)
+	var purchase_text := "Ganti Paket" if GameData.active_bimbel_id != "" else "Daftar"
+	var buy_button := _make_phone_action_button(
+		purchase_text,
+		Callable(self, "_purchase_bimbel").bind(package_id),
+		GameData.uang_saku < int(option["cost"])
+	)
+	buy_button.custom_minimum_size.y = 38
+	content.add_child(buy_button)
+
+
+func _render_phone_gym() -> void:
+	_add_phone_app_header("Gym")
+	var body := _phone_scroll_body()
+	var membership_summary := "Belum ada membership aktif."
+	if GameData.gym_membership_days_left > 0:
+		var active_tier_name := "Membership Gym"
+		for option in GYM_MEMBERSHIP_OPTIONS:
+			if str(option["id"]) == GameData.gym_membership_tier:
+				active_tier_name = str(option["title"])
+				break
+		membership_summary = "%s • %d hari tersisa" % [
+			active_tier_name,
+			GameData.gym_membership_days_left,
+		]
+	var summary := _phone_label(membership_summary, 14, Color("#A1A1AA"))
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(summary)
+	for pass_option in GYM_MEMBERSHIP_OPTIONS:
+		_add_phone_gym_card(body, pass_option)
+
+
+func _add_phone_gym_card(parent: VBoxContainer, pass_option: Dictionary) -> void:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override(
+		"panel", _panel_style(Color("#222226"), Color("#3A3A40"), 1, 9, 13)
+	)
+	parent.add_child(card)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 5)
+	card.add_child(content)
+	var title := _phone_label(
+		str(pass_option["title"]), 18, Color("#F4F4F5"), true
+	)
+	content.add_child(title)
+	var price := _phone_label(
+		"Rp %s  •  %d hari" % [
+			_format_money(int(pass_option["cost"])),
+			int(pass_option["duration_days"]),
+		],
+		14,
+		Color("#A1A1AA")
+	)
+	price.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(price)
+	var pros_text := PackedStringArray()
+	var cons_text := PackedStringArray()
+	for pro in pass_option["pros"]:
+		pros_text.append(str(pro))
+	for con in pass_option["cons"]:
+		cons_text.append(str(con))
+	var pros_label := _phone_label(
+		"+ %s" % "; ".join(pros_text), 13, Color("#4ADE80")
+	)
+	pros_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pros_label.add_theme_constant_override("line_spacing", 3)
+	content.add_child(pros_label)
+	var cons_label := _phone_label(
+		"- %s" % "; ".join(cons_text), 13, Color("#F87171")
+	)
+	cons_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cons_label.add_theme_constant_override("line_spacing", 3)
+	content.add_child(cons_label)
+	var buy_button := _make_phone_action_button(
+		"Daftar",
+		Callable(self, "_purchase_gym_membership").bind(str(pass_option["id"])),
+		GameData.uang_saku < int(pass_option["cost"])
+	)
+	buy_button.custom_minimum_size.y = 38
+	content.add_child(buy_button)
+
+
+func _render_phone_calendar() -> void:
+	_add_phone_app_header("Kalender")
+	var body := _phone_scroll_body()
+	var heading := _phone_label(
+		"HARI %d  •  H-%d" % [GameData.current_day, _get_phone_countdown()],
+		20,
+		Color("#F4F4F5"),
+		true
+	)
+	body.add_child(heading)
+	var clock := _phone_label(
+		"Waktu sekarang: %s" % GameData.get_time_string(),
+		14,
+		Color("#A1A1AA")
+	)
+	body.add_child(clock)
+	var active_option := GameData.get_active_bimbel_option()
+	var bimbel_status := "Tidak aktif"
+	if not active_option.is_empty():
+		bimbel_status = "%s • %d hari tersisa" % [
+			str(active_option["name"]),
+			GameData.bimbel_days_left,
+		]
+	_add_phone_status_card(body, "BIMBEL", bimbel_status)
+	var gym_status := "Tidak aktif"
+	if GameData.gym_membership_days_left > 0:
+		gym_status = "%d hari tersisa" % GameData.gym_membership_days_left
+	_add_phone_status_card(body, "GYM", gym_status)
+
+
+func _add_phone_status_card(
+	parent: VBoxContainer, heading: String, status: String
+) -> void:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override(
+		"panel", _panel_style(Color("#222226"), Color("#3A3A40"), 1, 9, 13)
+	)
+	parent.add_child(card)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 6)
+	card.add_child(content)
+	content.add_child(_phone_label(heading, 13, Color("#EA580C"), true))
+	var status_label := _phone_label(status, 15, Color("#F4F4F5"))
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(status_label)
+
+
+func _phone_label(
+	text: String, font_size: int, color: Color, bold: bool = false
+) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	if bold:
+		label.add_theme_font_override("font", _make_bold_ui_font())
+	return label
+
+
+func _make_phone_action_button(
+	button_text: String, callback: Callable, disabled: bool
+) -> Button:
+	var button := Button.new()
+	button.text = button_text
+	button.disabled = disabled
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.add_theme_font_size_override("font_size", 14)
+	button.add_theme_font_override("font", _make_bold_ui_font())
+	button.add_theme_color_override("font_color", Color("#FDF6E3"))
+	button.add_theme_color_override("font_hover_color", Color("#FDF6E3"))
+	button.add_theme_color_override("font_pressed_color", Color("#FDF6E3"))
+	button.add_theme_color_override("font_disabled_color", Color("#A1A1AA"))
+	button.add_theme_stylebox_override(
+		"normal", _panel_style(Color("#C2410C"), Color("#92400E"), 1, 8, 5)
+	)
+	button.add_theme_stylebox_override(
+		"hover", _panel_style(Color("#9A3412"), Color("#7C2D12"), 1, 8, 5)
+	)
+	button.add_theme_stylebox_override(
+		"pressed", _panel_style(Color("#7C2D12"), Color("#7C2D12"), 1, 8, 5)
+	)
+	button.add_theme_stylebox_override(
+		"disabled", _panel_style(Color("#3A3A40"), Color("#52525B"), 1, 8, 5)
+	)
+	button.pressed.connect(callback)
+	return button
+
+
+func _purchase_bimbel(package_id: String) -> void:
+	if not GameData.BIMBEL_OPTIONS.has(package_id):
+		push_warning("Unknown bimbel package: %s" % package_id)
+		return
+	var option: Dictionary = GameData.BIMBEL_OPTIONS[package_id]
+	var cost := int(option["cost"])
+	if GameData.uang_saku < cost:
+		return
+	var package_name := str(option["name"])
+	var duration := int(option["duration_days"])
+	var message := "Berlangganan %s selama %d hari." % [
+		package_name,
+		duration,
+	]
+	GameData.record_daily_change(0, 0, 0, 0, 0, -cost, message)
+	GameData.active_bimbel_id = package_id
+	GameData.bimbel_days_left = duration
+	_log_phone_purchase(message)
+
+
+func _purchase_gym_membership(tier_id: String) -> void:
+	var tier_option: Dictionary = {}
+	for option in GYM_MEMBERSHIP_OPTIONS:
+		if str(option["id"]) == tier_id:
+			tier_option = option
+			break
+	if tier_option.is_empty():
+		push_warning("Unknown gym membership tier: %s" % tier_id)
+		return
+	var days := int(tier_option["duration_days"])
+	var cost := int(tier_option["cost"])
+	if days <= 0 or cost < 0:
+		push_warning("Invalid gym membership tier: %s" % tier_id)
+		return
+	if GameData.uang_saku < cost:
+		return
+	var message := "Berlangganan %s selama %d hari." % [
+		str(tier_option["title"]),
+		days,
+	]
+	GameData.record_daily_change(0, 0, 0, 0, 0, -cost, message)
+	GameData.gym_membership_days_left += days
+	GameData.gym_membership_tier = tier_id
+	_log_phone_purchase(message)
+	if _is_selected_afternoon_destination("taman_gym"):
+		_add_location_background(
+			stage_container, "taman_gym", Color("#CDE7B5")
+		)
+
+
+func _log_phone_purchase(message: String) -> void:
+	var daily_logs: Array = GameData.daily_delta.get("daily_logs", [])
+	daily_logs.append("%s • %s" % [GameData.get_time_string(), message])
+	GameData.daily_delta["daily_logs"] = daily_logs
+	_set_news(message)
+	_update_ui()
+	_update_phone_status()
+	_render_phone_app()
 
 
 func _build_hud() -> PanelContainer:
@@ -446,6 +1171,7 @@ func _build_money_stat() -> PanelContainer:
 func _build_session_stage() -> void:
 	if stage_container == null:
 		return
+	_clear_location_background()
 	player_portrait = null
 	for child in stage_container.get_children():
 		if is_instance_valid(child):
@@ -472,7 +1198,10 @@ func _build_session_stage() -> void:
 
 
 func _build_morning_scene(stage: Control) -> void:
-	_add_full_background(stage, Color("#F7D9A5"))
+	if _add_location_background(stage, "kelas", Color("#F7D9A5")):
+		_add_morning_foreground(stage)
+		return
+
 	var chalkboard := _room_panel(
 		stage, Vector2(70, 38), Vector2(500, 198),
 		Color("#245448"), Color("#6B3F24"), 5
@@ -525,24 +1254,20 @@ func _build_morning_scene(stage: Control) -> void:
 	_add_room_block(stage, Vector2(640, 296), Vector2(16, 54), Color("#8C4B2B"))
 	_add_room_block(stage, Vector2(765, 296), Vector2(16, 54), Color("#8C4B2B"))
 
-	var title := Label.new()
-	title.text = "SESI PAGI  •  PILIH KEGIATAN DI KELAS"
-	title.position = Vector2(0, 8)
-	title.size = Vector2(1280, 26)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", Color("#5A321E"))
-	stage.add_child(title)
+	_add_morning_foreground(stage)
+
+
+func _add_morning_foreground(stage: Control) -> void:
 	_add_player_portrait(stage)
 	_add_location_action_row(stage)
 
 
 func _add_player_portrait(stage: Control) -> void:
 	var portrait := Control.new()
-	portrait.position = Vector2(1080, 76)
-	portrait.size = Vector2(176, 258)
+	portrait.position = Vector2(490, 36)
+	portrait.size = Vector2(300, 420)
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	portrait.z_index = 2
+	portrait.z_index = 0
 	stage.add_child(portrait)
 	player_portrait = portrait
 	_portrait_base_y = portrait.position.y
@@ -586,8 +1311,11 @@ func _apply_player_portrait_mood() -> void:
 
 
 func _build_after_school_choice_stage(stage: Control) -> void:
-	_add_full_background(stage, Color("#EAD6B7"))
-	_add_room_block(stage, Vector2(0, 360), Vector2(1280, 140), Color("#92400E"))
+	var has_custom_background := _add_location_background(
+		stage, "kelas", Color("#EAD6B7")
+	)
+	if not has_custom_background:
+		_add_room_block(stage, Vector2(0, 360), Vector2(1280, 140), Color("#92400E"))
 	_add_player_portrait(stage)
 
 	var center := CenterContainer.new()
@@ -681,6 +1409,18 @@ func _build_after_school_choice_stage(stage: Control) -> void:
 			"announcement": "Sepulang sekolah, pulang ke rumah untuk istirahat sejenak.",
 		},
 	]
+	if GameData.active_bimbel_id != "" and GameData.bimbel_days_left > 0:
+		var active_bimbel := GameData.get_active_bimbel_option()
+		if not active_bimbel.is_empty():
+			choices[0]["summary"] = "%s aktif %d hari lagi. Bonus paket berlaku saat belajar." % [
+				str(active_bimbel["name"]),
+				GameData.bimbel_days_left,
+			]
+	if GameData.gym_membership_days_left > 0:
+		choices[2]["title"] = "Ke Gym (Member)"
+		choices[2]["summary"] = "Member aktif %d hari lagi. Latihan di gym lebih hemat stamina." % [
+			GameData.gym_membership_days_left,
+		]
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -798,43 +1538,70 @@ func _choose_after_school_destination(location: String, announcement: String) ->
 
 
 func _build_destination_backdrop(stage: Control, destination: String) -> void:
-	var location_name := ""
 	var ground_color := Color("#8C694A")
+	var has_custom_background := false
 	match destination:
 		"taman_gym":
-			location_name = "TAMAN & GYM"
-			_add_full_background(stage, Color("#CDE7B5"))
 			ground_color = Color("#84A96B")
-			for x in [125, 1020]:
-				_add_room_block(stage, Vector2(x, 170), Vector2(18, 210), Color("#76533A"))
-				_room_panel(
-					stage, Vector2(x - 48, 132), Vector2(114, 92),
-					Color("#4E8656"), Color("#76533A"), 2
+			has_custom_background = _add_location_background(
+				stage, destination, Color("#CDE7B5")
+			)
+			if not has_custom_background:
+				_add_full_background(stage, Color("#CDE7B5"))
+				for x in [125, 1020]:
+					_add_room_block(
+						stage, Vector2(x, 170), Vector2(18, 210), Color("#76533A")
+					)
+					_room_panel(
+						stage, Vector2(x - 48, 132), Vector2(114, 92),
+						Color("#4E8656"), Color("#76533A"), 2
+					)
+				_add_room_block(
+					stage, Vector2(540, 180), Vector2(12, 150), Color("#4B5563")
 				)
-			_add_room_block(stage, Vector2(540, 180), Vector2(12, 150), Color("#4B5563"))
-			_add_room_block(stage, Vector2(710, 180), Vector2(12, 150), Color("#4B5563"))
-			_add_room_block(stage, Vector2(540, 180), Vector2(182, 12), Color("#4B5563"))
-			_add_room_block(stage, Vector2(604, 192), Vector2(12, 108), Color("#D97736"))
-			_add_room_block(stage, Vector2(590, 240), Vector2(40, 10), Color("#D97736"))
-			_add_room_block(stage, Vector2(0, 340), Vector2(1280, 160), ground_color)
+				_add_room_block(
+					stage, Vector2(710, 180), Vector2(12, 150), Color("#4B5563")
+				)
+				_add_room_block(
+					stage, Vector2(540, 180), Vector2(182, 12), Color("#4B5563")
+				)
+				_add_room_block(
+					stage, Vector2(604, 192), Vector2(12, 108), Color("#D97736")
+				)
+				_add_room_block(
+					stage, Vector2(590, 240), Vector2(40, 10), Color("#D97736")
+				)
+				_add_room_block(
+					stage, Vector2(0, 340), Vector2(1280, 160), ground_color
+				)
 		"cafe":
-			location_name = "CAFE & WARKOP BELAJAR"
-			_add_full_background(stage, Color("#E9C99D"))
 			ground_color = Color("#79543D")
-			_room_panel(
-				stage, Vector2(340, 82), Vector2(600, 235),
-				Color("#A85F32"), Color("#6B3F24"), 4
+			has_custom_background = _add_location_background(
+				stage, destination, Color("#E9C99D")
 			)
-			_room_panel(
-				stage, Vector2(385, 116), Vector2(510, 126),
-				Color("#D6B888"), Color("#6B3F24"), 3
-			)
-			_add_room_block(stage, Vector2(425, 266), Vector2(430, 20), Color("#6B3F24"))
-			_add_room_block(stage, Vector2(470, 286), Vector2(18, 52), Color("#6B3F24"))
-			_add_room_block(stage, Vector2(790, 286), Vector2(18, 52), Color("#6B3F24"))
-			_add_room_block(stage, Vector2(0, 338), Vector2(1280, 162), ground_color)
+			if not has_custom_background:
+				_add_full_background(stage, Color("#E9C99D"))
+				_room_panel(
+					stage, Vector2(340, 82), Vector2(600, 235),
+					Color("#A85F32"), Color("#6B3F24"), 4
+				)
+				_room_panel(
+					stage, Vector2(385, 116), Vector2(510, 126),
+					Color("#D6B888"), Color("#6B3F24"), 3
+				)
+				_add_room_block(
+					stage, Vector2(425, 266), Vector2(430, 20), Color("#6B3F24")
+				)
+				_add_room_block(
+					stage, Vector2(470, 286), Vector2(18, 52), Color("#6B3F24")
+				)
+				_add_room_block(
+					stage, Vector2(790, 286), Vector2(18, 52), Color("#6B3F24")
+				)
+				_add_room_block(
+					stage, Vector2(0, 338), Vector2(1280, 162), ground_color
+				)
 		"bimbel":
-			location_name = "RUANG BIMBEL INTENSIF"
 			_add_full_background(stage, Color("#F2DDB5"))
 			ground_color = Color("#C98A58")
 			_room_panel(
@@ -847,63 +1614,81 @@ func _build_destination_backdrop(stage: Control, destination: String) -> void:
 				_add_room_block(stage, Vector2(x + 24, 303), Vector2(16, 44), Color("#8C4B2B"))
 				_add_room_block(stage, Vector2(x + 210, 303), Vector2(16, 44), Color("#8C4B2B"))
 		"jalan_raya":
-			location_name = "TOKO RAMAI DI JALAN SORE"
-			_add_full_background(stage, Color("#E8B16D"))
 			ground_color = Color("#625B54")
-			_room_panel(
-				stage, Vector2(365, 72), Vector2(550, 265),
-				Color("#D9904E"), Color("#6B3F24"), 4
+			has_custom_background = _add_location_background(
+				stage, destination, Color("#E8B16D")
 			)
-			_add_room_block(stage, Vector2(330, 205), Vector2(620, 38), Color("#B34B35"))
-			_add_room_block(stage, Vector2(0, 338), Vector2(1280, 162), ground_color)
-			var shop_sign := Label.new()
-			shop_sign.text = "WARUNG SORE"
-			shop_sign.position = Vector2(490, 104)
-			shop_sign.size = Vector2(300, 45)
-			shop_sign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			shop_sign.add_theme_font_size_override("font_size", 25)
-			shop_sign.add_theme_color_override("font_color", Color("#FFFBEB"))
-			stage.add_child(shop_sign)
+			if not has_custom_background:
+				_add_full_background(stage, Color("#E8B16D"))
+				_room_panel(
+					stage, Vector2(365, 72), Vector2(550, 265),
+					Color("#D9904E"), Color("#6B3F24"), 4
+				)
+				_add_room_block(
+					stage, Vector2(330, 205), Vector2(620, 38), Color("#B34B35")
+				)
+				_add_room_block(
+					stage, Vector2(0, 338), Vector2(1280, 162), ground_color
+				)
+				var shop_sign := Label.new()
+				shop_sign.text = "WARUNG SORE"
+				shop_sign.position = Vector2(490, 104)
+				shop_sign.size = Vector2(300, 45)
+				shop_sign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				shop_sign.add_theme_font_size_override("font_size", 25)
+				shop_sign.add_theme_color_override("font_color", Color("#FFFBEB"))
+				stage.add_child(shop_sign)
 		"kamar_tidur":
-			location_name = "KAMAR TIDUR"
-			_add_full_background(stage, Color("#DCE7F5"))
+			has_custom_background = _add_location_background(
+				stage, destination, Color("#DCE7F5")
+			)
 			ground_color = Color("#B38B6D")
-			_room_panel(
-				stage, Vector2(90, 72), Vector2(245, 160),
-				Color("#BFDBFE"), Color("#92400E"), 4
-			)
-			_add_room_block(stage, Vector2(207, 72), Vector2(8, 160), Color("#92400E"))
-			_add_room_block(stage, Vector2(90, 148), Vector2(245, 8), Color("#92400E"))
-			_room_panel(
-				stage, Vector2(670, 208), Vector2(390, 118),
-				Color("#FDF6E3"), Color("#76533A"), 4
-			)
-			_add_room_block(stage, Vector2(650, 310), Vector2(430, 20), Color("#76533A"))
-			_add_room_block(stage, Vector2(690, 330), Vector2(18, 38), Color("#76533A"))
-			_add_room_block(stage, Vector2(1020, 330), Vector2(18, 38), Color("#76533A"))
-			_room_panel(
-				stage, Vector2(430, 258), Vector2(190, 62),
-				Color("#A85F32"), Color("#6B3F24"), 3
-			)
-			_add_room_block(stage, Vector2(450, 320), Vector2(14, 42), Color("#6B3F24"))
-			_add_room_block(stage, Vector2(585, 320), Vector2(14, 42), Color("#6B3F24"))
-			_add_room_block(stage, Vector2(0, 350), Vector2(1280, 150), ground_color)
+			if not has_custom_background:
+				_room_panel(
+					stage, Vector2(90, 72), Vector2(245, 160),
+					Color("#BFDBFE"), Color("#92400E"), 4
+				)
+				_add_room_block(
+					stage, Vector2(207, 72), Vector2(8, 160), Color("#92400E")
+				)
+				_add_room_block(
+					stage, Vector2(90, 148), Vector2(245, 8), Color("#92400E")
+				)
+				_room_panel(
+					stage, Vector2(670, 208), Vector2(390, 118),
+					Color("#FDF6E3"), Color("#76533A"), 4
+				)
+				_add_room_block(
+					stage, Vector2(650, 310), Vector2(430, 20), Color("#76533A")
+				)
+				_add_room_block(
+					stage, Vector2(690, 330), Vector2(18, 38), Color("#76533A")
+				)
+				_add_room_block(
+					stage, Vector2(1020, 330), Vector2(18, 38), Color("#76533A")
+				)
+				_room_panel(
+					stage, Vector2(430, 258), Vector2(190, 62),
+					Color("#A85F32"), Color("#6B3F24"), 3
+				)
+				_add_room_block(
+					stage, Vector2(450, 320), Vector2(14, 42), Color("#6B3F24")
+				)
+				_add_room_block(
+					stage, Vector2(585, 320), Vector2(14, 42), Color("#6B3F24")
+				)
+				_add_room_block(
+					stage, Vector2(0, 350), Vector2(1280, 150), ground_color
+				)
 		_:
 			return
-	var location_label := Label.new()
-	location_label.text = "LOKASI: %s" % location_name
-	location_label.position = Vector2(0, 14)
-	location_label.size = Vector2(1280, 30)
-	location_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	location_label.add_theme_font_size_override("font_size", 20)
-	location_label.add_theme_color_override("font_color", Color("#3E2723"))
-	stage.add_child(location_label)
-	var ground := ColorRect.new()
-	ground.position = Vector2(0, 340)
-	ground.size = Vector2(1280, 160)
-	ground.color = ground_color
-	ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage.add_child(ground)
+	if not has_custom_background:
+		var ground := ColorRect.new()
+		ground.position = Vector2(0, 340)
+		ground.size = Vector2(1280, 160)
+		ground.color = ground_color
+		ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stage.add_child(ground)
 	_add_location_switch_button(stage)
 	_add_player_portrait(stage)
 	_add_location_action_row(stage)
@@ -1095,7 +1880,7 @@ func _roll_location_actions(location: String) -> Array:
 				break
 		if selected.is_empty():
 			break
-		var drawn_action := _scale_location_action(selected.duplicate())
+		var drawn_action := _scale_location_action(selected.duplicate(), location)
 		if str(drawn_action["icon"]) == "book":
 			_assign_subtest_to_action(drawn_action, location)
 		drawn_actions.append(drawn_action)
@@ -1107,10 +1892,30 @@ func _roll_location_actions(location: String) -> Array:
 func _assign_subtest_to_action(action: Dictionary, location: String) -> void:
 	var subtest_code := _roll_location_subtest(location)
 	var subtest_info: Dictionary = GameData.SUBTEST_INFO[subtest_code]
+	var topic_level := clampi(
+		int(action.get("level", GameData.get_skill_level("book"))), 0, 10
+	)
+	var topic_name := GameData.get_subtest_topic(subtest_code, topic_level)
 	var prediction := GameData.get_subtest_range(subtest_code)
 	action["subtest_code"] = subtest_code
-	action["tooltip_text"] += "\n%s\nPrediksi %s: %d ~ %d" % [
+	action["subtest_topic"] = topic_name
+	action["topic_level"] = topic_level
+	var study_bonus := GameData.get_active_bimbel_study_bonus(
+		subtest_code, location
+	)
+	if study_bonus > 0:
+		var previous_details := str(action["details"])
+		action["min_gain"] = int(action["min_gain"]) + study_bonus
+		action["max_gain"] = int(action["max_gain"]) + study_bonus
+		action["details"] = _format_action_stat_preview(action)
+		action["log"] = "%s: %s." % [action["title"], action["details"]]
+		action["tooltip_text"] = str(action["tooltip_text"]).replace(
+			previous_details, str(action["details"])
+		)
+	action["tooltip_text"] += "\n%s • Lv. %d: %s\nPrediksi %s: %d ~ %d" % [
 		str(subtest_info["name"]),
+		topic_level,
+		topic_name,
 		subtest_code,
 		prediction.x,
 		prediction.y,
@@ -1202,7 +2007,9 @@ func _make_location_action(
 	}
 
 
-func _scale_location_action(action: Dictionary) -> Dictionary:
+func _scale_location_action(
+	action: Dictionary, location: String = ""
+) -> Dictionary:
 	var icon_kind := str(action["icon"])
 	var level := 0
 	var level_ratio := 0.0
@@ -1214,6 +2021,7 @@ func _scale_location_action(action: Dictionary) -> Dictionary:
 	var min_gain := 0
 	var max_gain := 0
 	var stamina_delta := int(action["stamina_delta"])
+	var focus_delta := int(action["focus_delta"])
 	var stress_delta := int(action["stress_delta"])
 	var money_delta := int(action["money_delta"])
 	var action_title := str(action["title"])
@@ -1262,6 +2070,44 @@ func _scale_location_action(action: Dictionary) -> Dictionary:
 		)
 	if icon_kind == "muscle" and _is_selected_afternoon_destination("taman_gym"):
 		stamina_delta += 2
+	if (
+		icon_kind == "muscle"
+		and location == "taman_gym"
+		and GameData.gym_membership_days_left > 0
+	):
+		if stamina_delta < 0:
+			var stamina_multiplier := 0.8
+			if GameData.gym_membership_tier == "premium":
+				stamina_multiplier = 0.65
+			stamina_delta = roundi(float(stamina_delta) * stamina_multiplier)
+		if GameData.gym_membership_tier == "premium":
+			if stress_delta < 0:
+				stress_delta = roundi(float(stress_delta) * 1.5)
+			focus_delta += 5
+	if icon_kind == "book":
+		var bimbel_option := GameData.get_active_bimbel_option()
+		if not bimbel_option.is_empty():
+			var study_location := str(
+				bimbel_option.get("study_location", "bimbel")
+			)
+			var applies_here := (
+				study_location == "anywhere" or location == study_location
+			)
+			if applies_here:
+				var stamina_multiplier := float(
+					bimbel_option.get("stamina_cost_multiplier", 1.0)
+				)
+				if stamina_delta < 0 and stamina_multiplier != 1.0:
+					stamina_delta = roundi(
+						float(stamina_delta) * stamina_multiplier
+					)
+				var stress_multiplier := float(
+					bimbel_option.get("stress_multiplier", 1.0)
+				)
+				if stress_delta > 0 and stress_multiplier != 1.0:
+					stress_delta = roundi(
+						float(stress_delta) * stress_multiplier
+					)
 	if icon_kind == "coin" and _is_selected_afternoon_destination("cafe"):
 		money_delta += 8000
 
@@ -1270,6 +2116,7 @@ func _scale_location_action(action: Dictionary) -> Dictionary:
 		action["min_gain"] = min_gain
 		action["max_gain"] = max_gain
 	action["stamina_delta"] = stamina_delta
+	action["focus_delta"] = focus_delta
 	action["stress_delta"] = stress_delta
 	action["money_delta"] = money_delta
 	action["level"] = level
@@ -1316,14 +2163,17 @@ func _format_action_stat_preview(action: Dictionary) -> String:
 
 
 func _build_night_scene(stage: Control) -> void:
-	_add_full_background(stage, Color("#34231C"))
-	for seam_y in [118, 302, 492]:
-		var wood_seam := ColorRect.new()
-		wood_seam.position = Vector2(0, seam_y)
-		wood_seam.size = Vector2(1280, 2)
-		wood_seam.color = Color("#51362A")
-		wood_seam.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stage.add_child(wood_seam)
+	var has_custom_background := _add_location_background(
+		stage, "kamar_tidur", Color("#34231C")
+	)
+	if not has_custom_background:
+		for seam_y in [118, 302, 492]:
+			var wood_seam := ColorRect.new()
+			wood_seam.position = Vector2(0, seam_y)
+			wood_seam.size = Vector2(1280, 2)
+			wood_seam.color = Color("#51362A")
+			wood_seam.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			stage.add_child(wood_seam)
 	_add_player_portrait(stage)
 
 	var center := CenterContainer.new()
@@ -2090,8 +2940,9 @@ func _make_action_button(
 	margins.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margins.add_theme_constant_override("margin_left", 10)
 	margins.add_theme_constant_override("margin_right", 10)
-	margins.add_theme_constant_override("margin_top", 8)
-	margins.add_theme_constant_override("margin_bottom", 8)
+	var vertical_margin := 5 if icon_kind == "book" else 8
+	margins.add_theme_constant_override("margin_top", vertical_margin)
+	margins.add_theme_constant_override("margin_bottom", vertical_margin)
 	margins.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(margins)
 
@@ -2122,12 +2973,14 @@ func _make_action_button(
 	text_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text_column.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	text_column.alignment = BoxContainer.ALIGNMENT_CENTER
-	text_column.add_theme_constant_override("separation", 5)
+	text_column.add_theme_constant_override(
+		"separation", 4 if icon_kind == "book" else 5
+	)
 	text_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(text_column)
 
 	var title_row := HBoxContainer.new()
-	title_row.add_theme_constant_override("separation", 6)
+	title_row.add_theme_constant_override("separation", 3 if icon_kind == "book" else 6)
 	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text_column.add_child(title_row)
 
@@ -2135,17 +2988,20 @@ func _make_action_button(
 	title.text = title_text
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	title.custom_minimum_size.x = 0
 	title.clip_text = true
-	title.add_theme_font_size_override("font_size", 18)
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.add_theme_font_size_override("font_size", 16 if icon_kind == "book" else 18)
 	title.add_theme_font_override("font", _make_bold_ui_font())
 	title.add_theme_color_override("font_color", text_color)
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_row.add_child(title)
 	if icon_kind == "book" and not subtest_code.is_empty():
 		var subtest_badge := PanelContainer.new()
+		subtest_badge.size_flags_horizontal = Control.SIZE_SHRINK_END
 		subtest_badge.add_theme_stylebox_override(
 			"panel",
-			_panel_style(subtest_color, Color("#FDF6E3"), 1, 6, 5)
+			_panel_style(subtest_color, Color("#FDF6E3"), 1, 6, 3)
 		)
 		subtest_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		title_row.add_child(subtest_badge)
@@ -2163,7 +3019,7 @@ func _make_action_button(
 		level_badge.size_flags_horizontal = Control.SIZE_SHRINK_END
 		level_badge.add_theme_stylebox_override(
 			"panel",
-			_panel_style(Color("#2D1B14"), border_color, 1, 7, 5)
+			_panel_style(Color("#2D1B14"), border_color, 1, 7, 3)
 		)
 		level_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		title_row.add_child(level_badge)
@@ -2175,6 +3031,20 @@ func _make_action_button(
 		level_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		level_badge.add_child(level_label)
 
+	if icon_kind == "book" and not subtest_code.is_empty():
+		var topic_label := Label.new()
+		topic_label.text = str(action.get("subtest_topic", ""))
+		topic_label.custom_minimum_size.y = 15
+		topic_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		topic_label.clip_text = true
+		topic_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		topic_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		topic_label.add_theme_font_size_override("font_size", 11)
+		topic_label.add_theme_color_override("font_color", Color("#5C4033"))
+		topic_label.tooltip_text = str(action.get("subtest_topic", ""))
+		topic_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text_column.add_child(topic_label)
+
 	var reward_badge := PanelContainer.new()
 	reward_badge.custom_minimum_size = Vector2(110, 24)
 	reward_badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -2185,7 +3055,9 @@ func _make_action_button(
 		reward_border = subtest_color
 	reward_badge.add_theme_stylebox_override(
 		"panel",
-		_panel_style(reward_fill, reward_border, 1, 7, 6)
+		_panel_style(
+			reward_fill, reward_border, 1, 7, 3 if icon_kind == "book" else 6
+		)
 	)
 	reward_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text_column.add_child(reward_badge)
@@ -2378,6 +3250,77 @@ func _add_full_background(stage: Control, color: Color) -> void:
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(background)
+
+
+func _add_location_background(
+	stage: Control, location: String, fallback_color: Color
+) -> bool:
+	var texture_path := ""
+	match location:
+		"kelas":
+			texture_path = "res://assets/backgrounds/Kelas_MC.jpeg"
+		"kamar_tidur":
+			texture_path = (
+				"res://assets/backgrounds/Kamar_MC_Sore.jpeg"
+				if GameData.current_hour < 17
+				else "res://assets/backgrounds/Kamar_MC.jpeg"
+			)
+		"taman_gym":
+			if GameData.gym_membership_days_left <= 0:
+				texture_path = (
+					"res://assets/backgrounds/Taman_Olahraga.jpeg"
+					if GameData.current_hour < 17
+					else "res://assets/backgrounds/Taman_Olahraga_Malam.jpeg"
+				)
+			elif GameData.gym_membership_tier == "premium":
+				texture_path = (
+					"res://assets/backgrounds/Gym_Modern.jpeg"
+					if GameData.current_hour < 17
+					else "res://assets/backgrounds/Gym_Modern_Malam.jpeg"
+				)
+			else:
+				texture_path = (
+					"res://assets/backgrounds/Gym_Majapahit.jpeg"
+					if GameData.current_hour < 17
+					else "res://assets/backgrounds/Gym_Majapahit_Malam.jpeg"
+				)
+		"cafe", "jalan_raya":
+			texture_path = (
+				"res://assets/backgrounds/Tempat_Kerja.jpeg"
+				if GameData.current_hour < 17
+				else "res://assets/backgrounds/Tempat_Kerja_Malam.jpeg"
+			)
+		_:
+			_clear_location_background()
+			_add_full_background(stage, fallback_color)
+			return false
+
+	var texture: Texture2D = null
+	if ResourceLoader.exists(texture_path):
+		texture = load(texture_path) as Texture2D
+	if texture == null:
+		push_warning("Location background could not be loaded: %s" % texture_path)
+		_clear_location_background()
+		_add_full_background(stage, fallback_color)
+		return false
+
+	location_background_rect.texture = texture
+	location_background_rect.visible = true
+	location_background_scrim.color = (
+		Color("#FDF6E3", 0.12)
+		if location == "kelas"
+		else Color("#2D1B14", 0.12)
+	)
+	location_background_scrim.visible = true
+	return true
+
+
+func _clear_location_background() -> void:
+	if is_instance_valid(location_background_rect):
+		location_background_rect.texture = null
+		location_background_rect.visible = false
+	if is_instance_valid(location_background_scrim):
+		location_background_scrim.visible = false
 
 
 func _daily_activity_text() -> String:
@@ -2696,6 +3639,14 @@ func _on_location_action(action: Dictionary) -> void:
 			int(action.get("max_gain", 1))
 		)
 		var subtest_code := str(action.get("subtest_code", "PU"))
+		var topic_level := clampi(
+			int(action.get("topic_level", action.get("level", GameData.get_skill_level("book")))),
+			0,
+			10
+		)
+		var topic_name := str(
+			action.get("subtest_topic", GameData.get_subtest_topic(subtest_code, topic_level))
+		)
 		var previous_score := GameData.skor_to
 		var training_result: Dictionary = GameData.train_subtest(subtest_code, score_gain)
 		if training_result.is_empty():
@@ -2704,16 +3655,23 @@ func _on_location_action(action: Dictionary) -> void:
 					button.disabled = false
 			return
 		daily_score_delta = GameData.skor_to - previous_score
-		message = "[%s] %s: +%d poin %s! (Prediksi Skor: %d ~ %d)" % [
+		message = "[%s • Lv. %d: %s] %s: +%d poin %s! (Prediksi Skor: %d ~ %d)" % [
 			subtest_code,
+			topic_level,
+			topic_name,
 			str(action["title"]),
 			score_gain,
 			subtest_code,
 			int(training_result["min"]),
 			int(training_result["max"]),
 		]
-		timeline_title = "[%s] %s" % [subtest_code, str(action["title"])]
-		timeline_details = "+%d poin %s! • Prediksi Skor: %d ~ %d" % [
+		timeline_title = "[%s] %s • %s" % [
+			subtest_code,
+			str(action["title"]),
+			topic_name,
+		]
+		timeline_details = "Lv. %d • +%d poin %s! • Prediksi Skor: %d ~ %d" % [
+			topic_level,
 			score_gain,
 			subtest_code,
 			int(training_result["min"]),
@@ -2802,6 +3760,7 @@ func _on_sleep_next_day() -> void:
 	GameData.record_daily_change(
 		0, 35, 0, 0, -18, 0, "Tidur malam: Stamina +35, Stress -18."
 	)
+	GameData.advance_subscription_days(1)
 	GameData.current_day += 1
 	GameData.reset_daily_delta()
 	GameData.current_hour = 7
@@ -2850,6 +3809,7 @@ func _is_burnout() -> bool:
 
 
 func _trigger_burnout() -> void:
+	GameData.advance_subscription_days(2)
 	GameData.current_day += 2
 	GameData.stamina = mini(50, maxi(1, GameData.max_stamina))
 	GameData.stress = 40
@@ -2925,22 +3885,194 @@ func _return_to_main_menu() -> void:
 
 
 func _open_majors_modal() -> void:
-	var details := ""
-	for major in GameData.selected_majors:
-		details += "Pilihan %d  •  %s — %s (%s)  •  Passing Grade %d\n" % [
-			major["rank"],
-			major["ptn"],
-			major["prodi"],
-			major["jenjang"],
-			major["passing_grade"],
-		]
-	if details.is_empty():
-		details = "Belum ada pilihan prodi yang dikunci. Kembali ke menu setup untuk memilih prodi."
-	_show_modal(
-		"4 PILIHAN PRODI SNBT",
-		details,
-		[{"text": "TUTUP", "callback": Callable()}]
+	if modal_overlay != null and is_instance_valid(modal_overlay):
+		modal_overlay.queue_free()
+
+	modal_overlay = Control.new()
+	modal_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	modal_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	modal_overlay.z_index = 20
+	add_child(modal_overlay)
+
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.0, 0.0, 0.0, 0.62)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	modal_overlay.add_child(backdrop)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	modal_overlay.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.x = 560
+	panel.add_theme_stylebox_override(
+		"panel",
+		_panel_style(Color("#FFFBEB"), Color("#92400E"), 2, 14, 20)
 	)
+	center.add_child(panel)
+
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 10)
+	panel.add_child(content)
+
+	var title := Label.new()
+	title.text = "PILIHAN PRODI SNBT"
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_font_override("font", _make_bold_ui_font())
+	title.add_theme_color_override("font_color", Color("#2D1B14"))
+	content.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.text = "%d/4 slot terisi" % mini(GameData.selected_majors.size(), 4)
+	subtitle.add_theme_font_size_override("font_size", 13)
+	subtitle.add_theme_color_override("font_color", Color("#5C4033"))
+	content.add_child(subtitle)
+
+	var divider := ColorRect.new()
+	divider.color = Color("#92400E")
+	divider.custom_minimum_size = Vector2(0, 2)
+	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(divider)
+
+	var choices := VBoxContainer.new()
+	choices.add_theme_constant_override("separation", 9)
+	content.add_child(choices)
+
+	if GameData.selected_majors.is_empty():
+		var empty_state := Label.new()
+		empty_state.text = "Belum ada pilihan prodi yang dikunci.\nKembali ke menu setup untuk memilih prodi."
+		empty_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_state.add_theme_font_size_override("font_size", 15)
+		empty_state.add_theme_color_override("font_color", Color("#5C4033"))
+		choices.add_child(empty_state)
+	else:
+		for major in GameData.selected_majors:
+			var choice_card := PanelContainer.new()
+			choice_card.custom_minimum_size.y = 68
+			choice_card.add_theme_stylebox_override(
+				"panel",
+				_panel_style(Color("#FAF0D7"), Color("#92400E"), 1, 10, 10)
+			)
+			choices.add_child(choice_card)
+
+			var card_row := HBoxContainer.new()
+			card_row.add_theme_constant_override("separation", 10)
+			card_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			choice_card.add_child(card_row)
+
+			var rank_badge := PanelContainer.new()
+			rank_badge.custom_minimum_size = Vector2(36, 36)
+			rank_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			rank_badge.add_theme_stylebox_override(
+				"panel",
+				_panel_style(Color("#C2410C"), Color("#92400E"), 1, 8, 2)
+			)
+			card_row.add_child(rank_badge)
+
+			var rank_label := Label.new()
+			rank_label.text = str(major.get("rank", choices.get_child_count()))
+			rank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			rank_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			rank_label.add_theme_font_size_override("font_size", 16)
+			rank_label.add_theme_font_override("font", _make_bold_ui_font())
+			rank_label.add_theme_color_override("font_color", Color("#FDF6E3"))
+			rank_badge.add_child(rank_label)
+
+			var name_column := VBoxContainer.new()
+			name_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			name_column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			name_column.add_theme_constant_override("separation", 2)
+			card_row.add_child(name_column)
+
+			var program_label := Label.new()
+			program_label.text = str(major.get("prodi", "Program studi"))
+			program_label.clip_text = true
+			program_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			program_label.add_theme_font_size_override("font_size", 15)
+			program_label.add_theme_font_override("font", _make_bold_ui_font())
+			program_label.add_theme_color_override("font_color", Color("#2D1B14"))
+			name_column.add_child(program_label)
+
+			var university_label := Label.new()
+			university_label.text = str(major.get("ptn", "Perguruan tinggi"))
+			university_label.clip_text = true
+			university_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			university_label.add_theme_font_size_override("font_size", 12)
+			university_label.add_theme_color_override("font_color", Color("#5C4033"))
+			name_column.add_child(university_label)
+
+			var badge_row := HBoxContainer.new()
+			badge_row.add_theme_constant_override("separation", 6)
+			badge_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			card_row.add_child(badge_row)
+
+			var degree := str(major.get("degree", major.get("jenjang", "—")))
+			badge_row.add_child(
+				_make_major_detail_pill(
+					degree,
+					Color("#C2410C"),
+					Color("#92400E"),
+					Color("#FDF6E3"),
+					42
+				)
+			)
+			badge_row.add_child(
+				_make_major_detail_pill(
+					"PG %d" % int(major.get("passing_grade", 0)),
+					Color("#FDF6E3"),
+					Color("#92400E"),
+					Color("#2D1B14"),
+					78
+				)
+			)
+
+	var close_button := Button.new()
+	close_button.text = "TUTUP"
+	close_button.custom_minimum_size = Vector2(140, 42)
+	close_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	close_button.add_theme_font_size_override("font_size", 14)
+	close_button.add_theme_font_override("font", _make_bold_ui_font())
+	close_button.add_theme_color_override("font_color", Color("#FDF6E3"))
+	close_button.add_theme_color_override("font_hover_color", Color("#FDF6E3"))
+	close_button.add_theme_color_override("font_pressed_color", Color("#FDF6E3"))
+	close_button.add_theme_stylebox_override(
+		"normal", _panel_style(Color("#C2410C"), Color("#92400E"), 2, 8, 6)
+	)
+	close_button.add_theme_stylebox_override(
+		"hover", _panel_style(Color("#A9340A"), Color("#92400E"), 2, 8, 6)
+	)
+	close_button.add_theme_stylebox_override(
+		"pressed", _panel_style(Color("#92400E"), Color("#2D1B14"), 2, 8, 6)
+	)
+	close_button.pressed.connect(_dismiss_modal)
+	content.add_child(close_button)
+
+
+func _make_major_detail_pill(
+	label_text: String,
+	fill: Color,
+	border: Color,
+	text_color: Color,
+	minimum_width: float
+) -> PanelContainer:
+	var pill := PanelContainer.new()
+	pill.custom_minimum_size = Vector2(minimum_width, 28)
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pill.add_theme_stylebox_override(
+		"panel", _panel_style(fill, border, 1, 14, 5)
+	)
+
+	var label := Label.new()
+	label.text = label_text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 12)
+	label.add_theme_font_override("font", _make_bold_ui_font())
+	label.add_theme_color_override("font_color", text_color)
+	pill.add_child(label)
+	return pill
 
 
 func _open_subtest_report() -> void:
