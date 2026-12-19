@@ -558,9 +558,6 @@ func _populate_program_options(slot_index: int) -> void:
 			str(program.get("name", "")),
 			str(program.get("degree", "")),
 		]
-		var passing_grade := int(program.get("passing_grade", 0))
-		if passing_grade > 0:
-			label += " - PG %d" % passing_grade
 		program_selector.add_item(label)
 
 	program_selector.disabled = programs.is_empty()

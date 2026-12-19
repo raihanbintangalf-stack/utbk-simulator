@@ -202,7 +202,6 @@ var stress_value_label: Label
 var stress_bar: ProgressBar
 var money_label: Label
 var score_label: Button
-var target_badge: Label
 var news_label: Label
 var news_clip_container: Control
 var breaking_news_queue: Array[String] = []
@@ -325,14 +324,24 @@ func _build_sleep_transition_overlay() -> void:
 
 func _build_phone_button() -> void:
 	phone_button = Button.new()
-	phone_button.text = "HP"
+	phone_button.text = ""
 	phone_button.tooltip_text = "Buka smartphone"
 	phone_button.position = Vector2(20, 150)
-	phone_button.size = Vector2(58, 42)
-	phone_button.custom_minimum_size = Vector2(58, 42)
+	phone_button.size = Vector2(56, 56)
+	phone_button.custom_minimum_size = Vector2(56, 56)
 	phone_button.z_index = 10
-	phone_button.add_theme_font_size_override("font_size", 16)
-	phone_button.add_theme_font_override("font", _make_bold_ui_font())
+	phone_button.expand_icon = true
+	phone_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	phone_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var phone_logo_path := "res://assets/ui/logo_hp.png"
+	if ResourceLoader.exists(phone_logo_path):
+		var phone_logo := load(phone_logo_path) as Texture2D
+		if phone_logo == null:
+			push_warning("Phone button logo could not be loaded: %s" % phone_logo_path)
+		else:
+			phone_button.icon = phone_logo
+	else:
+		push_warning("Phone button logo is unavailable: %s" % phone_logo_path)
 	phone_button.add_theme_color_override("font_color", Color("#FDF6E3"))
 	phone_button.add_theme_color_override("font_hover_color", Color("#FDF6E3"))
 	phone_button.add_theme_color_override("font_pressed_color", Color("#FDF6E3"))
@@ -1172,18 +1181,6 @@ func _build_money_stat() -> PanelContainer:
 	score_label.pressed.connect(_open_subtest_report)
 	values.add_child(score_label)
 
-	var badge := PanelContainer.new()
-	badge.add_theme_stylebox_override(
-		"panel",
-		_panel_style(Color("#FFFBEB"), Color("#92400E"), 1, 6, 4)
-	)
-	row.add_child(badge)
-	target_badge = Label.new()
-	target_badge.custom_minimum_size.x = 54
-	target_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	target_badge.add_theme_font_size_override("font_size", 11)
-	target_badge.add_theme_color_override("font_color", Color("#3E2723"))
-	badge.add_child(target_badge)
 	return card
 
 
@@ -3543,10 +3540,9 @@ func _update_ui() -> void:
 	var target_name := "Belum ada prodi terkunci"
 	if not GameData.selected_majors.is_empty():
 		var first_major: Dictionary = GameData.selected_majors[0]
-		target_name = "%s • %s • PG %d" % [
+		target_name = "%s • %s" % [
 			first_major["ptn"],
 			first_major["prodi"],
-			first_major["passing_grade"],
 		]
 	target_label.text = "TARGET MAJOR: %s" % target_name
 
@@ -3566,10 +3562,6 @@ func _update_ui() -> void:
 		prediction.x,
 		prediction.y,
 	]
-	if GameData.selected_majors.is_empty():
-		target_badge.text = "PG\n—"
-	else:
-		target_badge.text = "PG\n%d" % GameData.selected_majors[0]["passing_grade"]
 	_apply_player_portrait_mood()
 	_update_mc_expression()
 
