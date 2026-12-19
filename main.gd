@@ -1284,7 +1284,7 @@ func _add_morning_foreground(stage: Control) -> void:
 
 func _add_player_portrait(stage: Control) -> void:
 	var portrait := Control.new()
-	portrait.position = Vector2(490, 36)
+	portrait.position = Vector2(490, 112)
 	portrait.size = Vector2(300, 420)
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	portrait.z_index = 0
@@ -1299,7 +1299,9 @@ func _add_player_portrait(stage: Control) -> void:
 	portrait.add_child(fallback)
 
 	var texture_rect := TextureRect.new()
-	texture_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	texture_rect.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	texture_rect.position = Vector2(-62, -81)
+	texture_rect.size = Vector2(419, 488)
 	texture_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	texture_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	texture_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
