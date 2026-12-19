@@ -395,6 +395,8 @@ func _build_choices_card() -> PanelContainer:
 
 		var ptn := OptionButton.new()
 		ptn.clip_text = true
+		ptn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		ptn.fit_to_longest_item = false
 		ptn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		ptn.custom_minimum_size = Vector2(185, 36)
 		ptn.add_item(EMPTY_OPTION)
@@ -403,7 +405,7 @@ func _build_choices_card() -> PanelContainer:
 		ptn.item_selected.connect(_on_ptn_selected.bind(slot_index))
 		slot.add_child(ptn)
 		ptn_selectors.append(ptn)
-		_configure_option_button(ptn)
+		_configure_option_button(ptn, 520)
 
 		var program := OptionButton.new()
 		program.clip_text = true
@@ -493,7 +495,7 @@ func _apply_dark_font_colors(button: Button) -> void:
 	button.add_theme_color_override("font_hover_pressed_color", Color("#3E2723"))
 
 
-func _configure_option_button(option: OptionButton) -> void:
+func _configure_option_button(option: OptionButton, popup_max_width: int = 500) -> void:
 	var font_color := Color("#2D1B14")
 	option.add_theme_color_override("font_color", font_color)
 	option.add_theme_color_override("font_hover_color", font_color)
@@ -508,13 +510,16 @@ func _configure_option_button(option: OptionButton) -> void:
 
 	var popup := option.get_popup()
 	if popup != null:
+		popup.max_size = Vector2i(popup_max_width, 320)
+		popup.add_theme_font_size_override("font_size", 15)
+		popup.add_theme_constant_override("v_separation", 6)
 		popup.add_theme_color_override("font_color", font_color)
 		popup.add_theme_color_override("font_hover_color", font_color)
 		popup.add_theme_color_override("font_pressed_color", font_color)
 		popup.add_theme_color_override("font_focus_color", font_color)
 		popup.add_theme_color_override("font_hover_pressed_color", font_color)
 		popup.add_theme_color_override("font_disabled_color", Color("#9CA3AF"))
-		popup.add_theme_stylebox_override("panel", _option_button_style(Color("#FFFBEB")))
+		popup.add_theme_stylebox_override("panel", _option_button_style(Color("#FDF6E3")))
 
 
 func _option_button_style(fill: Color) -> StyleBoxFlat:
