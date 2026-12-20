@@ -2,12 +2,14 @@ extends Control
 
 signal event_finished(event_id: String)
 
+@onready var panel: PanelContainer = $Panel
 @onready var speaker_label: Label = $Panel/VBox/ContentRow/ContentColumn/Header/SpeakerLabel
 @onready var dialog_label: RichTextLabel = $Panel/VBox/ContentRow/ContentColumn/DialogLabel
 @onready var left_portrait: TextureRect = $LeftPortrait
 @onready var right_portrait: TextureRect = $RightPortrait
 @onready var choices_container: HBoxContainer = $Panel/VBox/ContentRow/ContentColumn/ChoicesContainer
 @onready var next_button: Button = $Panel/VBox/ContentRow/ContentColumn/NextButton
+@onready var transition_fade: ColorRect = $TransitionFade
 
 @export var portrait_textures: Dictionary = {} # key: "nadia_happy", "clara_sad", dll.
 
@@ -103,11 +105,18 @@ const PORTRAIT_BASE_PATHS: Dictionary = {
 	"pak_budi": "res://assets/characters/npc5_pakbudi.png",
 }
 
+const EVENT_FADE_SECONDS := 0.35
+const EVENT_BLACK_HOLD_SECONDS := 1.0
+const DEFAULT_TYPEWRITER_SECONDS_PER_CHARACTER := 0.025
+
 var current_event: Dictionary = {}
 var line_index: int = 0
 var in_reply_phase: bool = false
 var pending_reply: Dictionary = {}
 var _logged_missing_portrait_keys: Dictionary = {}
+var _typewriter_tween: Tween
+var _is_typing: bool = false
+var _event_transition_active: bool = false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -117,16 +126,35 @@ func _ready() -> void:
 	_style_dialog_button(next_button)
 
 func start_event(event_data: Dictionary) -> void:
-	if event_data.is_empty():
+	if event_data.is_empty() or _event_transition_active:
 		return
-	current_event = event_data
+	current_event = event_data.duplicate(true)
 	line_index = 0
 	in_reply_phase = false
 	pending_reply = {}
+	_stop_typewriter()
 	visible = true
+	panel.visible = false
+	speaker_label.text = ""
+	dialog_label.text = ""
 	_clear_choices()
 	_clear_portraits()
+	transition_fade.color = Color(0.0, 0.0, 0.0, 0.0)
+	transition_fade.visible = true
+	_event_transition_active = true
+
+	var fade_in := create_tween()
+	fade_in.tween_property(transition_fade, "color:a", 1.0, EVENT_FADE_SECONDS)
+	await fade_in.finished
+	await get_tree().create_timer(EVENT_BLACK_HOLD_SECONDS).timeout
+
+	panel.visible = true
 	_show_current_line()
+	var fade_out := create_tween()
+	fade_out.tween_property(transition_fade, "color:a", 0.0, EVENT_FADE_SECONDS)
+	await fade_out.finished
+	transition_fade.visible = false
+	_event_transition_active = false
 
 func _show_current_line() -> void:
 	var lines: Array = current_event.get("lines", [])
@@ -134,7 +162,7 @@ func _show_current_line() -> void:
 		var item: Dictionary = lines[line_index]
 		var speaker := str(item.get("speaker", ""))
 		speaker_label.text = StoryEvents.format_text(speaker)
-		dialog_label.text = StoryEvents.format_text(str(item.get("text", "")))
+		_show_dialog_text(str(item.get("text", "")))
 		_update_portraits(
 			speaker,
 			str(item.get("npc_expression", current_event.get("npc_expression", "normal"))),
@@ -165,7 +193,7 @@ func _on_choice_selected(choice: Dictionary) -> void:
 	StoryEvents.apply_choice_effects(choice)
 	var reply_speaker := str(choice.get("reply_speaker", ""))
 	speaker_label.text = StoryEvents.format_text(reply_speaker)
-	dialog_label.text = StoryEvents.format_text(str(choice.get("reply_text", "")))
+	_show_dialog_text(str(choice.get("reply_text", "")))
 	_update_portraits(
 		reply_speaker,
 		str(choice.get("npc_expression", current_event.get("npc_expression", "normal"))),
@@ -176,10 +204,14 @@ func _on_choice_selected(choice: Dictionary) -> void:
 	next_button.text = "Selesai"
 
 func _on_next_pressed() -> void:
+	if _is_typing:
+		_finish_typewriter()
+		return
 	if in_reply_phase:
 		var ev_id := str(current_event.get("id", ""))
 		StoryEvents.mark_event_triggered(ev_id)
 		visible = false
+		_stop_typewriter()
 		_clear_choices()
 		_clear_portraits()
 		current_event.clear()
@@ -189,6 +221,59 @@ func _on_next_pressed() -> void:
 		return
 	line_index += 1
 	_show_current_line()
+
+
+func _show_dialog_text(raw_text: String) -> void:
+	_stop_typewriter()
+	dialog_label.text = StoryEvents.format_text(raw_text)
+	dialog_label.visible_characters = 0
+	var character_count := dialog_label.get_total_character_count()
+	if character_count <= 0:
+		dialog_label.visible_characters = -1
+		return
+
+	_is_typing = true
+	_typewriter_tween = create_tween()
+	_typewriter_tween.tween_property(
+		dialog_label,
+		"visible_characters",
+		character_count,
+		float(character_count) * _get_typewriter_interval()
+	)
+	_typewriter_tween.finished.connect(_on_typewriter_finished)
+
+
+func _finish_typewriter() -> void:
+	if _typewriter_tween != null and _typewriter_tween.is_running():
+		_typewriter_tween.kill()
+	_typewriter_tween = null
+	dialog_label.visible_characters = dialog_label.get_total_character_count()
+	_is_typing = false
+
+
+func _stop_typewriter() -> void:
+	if _typewriter_tween != null and _typewriter_tween.is_running():
+		_typewriter_tween.kill()
+	_typewriter_tween = null
+	_is_typing = false
+
+
+func _on_typewriter_finished() -> void:
+	_typewriter_tween = null
+	_is_typing = false
+
+
+func _get_typewriter_interval() -> float:
+	if "text_speed" in GameData:
+		match clampi(int(GameData.get("text_speed")), 1, 3):
+			1:
+				return 0.045
+			2:
+				return DEFAULT_TYPEWRITER_SECONDS_PER_CHARACTER
+			3:
+				return 0.012
+	return DEFAULT_TYPEWRITER_SECONDS_PER_CHARACTER
+
 
 func _update_portraits(speaker: String, npc_expression: String, mc_expression: String) -> void:
 	_clear_portraits()

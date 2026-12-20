@@ -232,6 +232,8 @@ var _current_action_draw: Array = []
 var _game_over: bool = false
 var _marquee_needs_reset: bool = false
 var story_dialog_ui: Node
+var _story_focus_snapshot: Array[Dictionary] = []
+var _story_focus_active: bool = false
 
 
 func _ready() -> void:
@@ -252,7 +254,49 @@ func _setup_story_dialog_ui() -> void:
 
 
 func _on_story_event_finished(_event_id: String) -> void:
+	_restore_story_focus()
 	_refresh_ui()
+
+
+func _enter_story_focus() -> void:
+	if _story_focus_active:
+		return
+	_story_focus_active = true
+	_story_focus_snapshot.clear()
+	_hide_control_for_story(player_portrait)
+
+	if is_instance_valid(stage_container):
+		for node in stage_container.find_children("*", "Button", true, false):
+			var control := node as Control
+			if control != null:
+				_hide_control_for_story(control)
+
+	_hide_control_for_story(phone_button)
+	_hide_control_for_story(phone_overlay)
+	_hide_control_for_story(modal_overlay)
+	_hide_control_for_story(sleep_transition_overlay)
+
+
+func _hide_control_for_story(control: Control) -> void:
+	if not is_instance_valid(control):
+		return
+	for snapshot in _story_focus_snapshot:
+		if snapshot["control"] == control:
+			return
+	_story_focus_snapshot.append({
+		"control": control,
+		"visible": control.visible,
+	})
+	control.visible = false
+
+
+func _restore_story_focus() -> void:
+	for snapshot in _story_focus_snapshot:
+		var control: Control = snapshot["control"]
+		if is_instance_valid(control):
+			control.visible = bool(snapshot["visible"])
+	_story_focus_snapshot.clear()
+	_story_focus_active = false
 
 
 func _build_ui() -> void:
@@ -3663,6 +3707,7 @@ func _get_next_news_message() -> String:
 func _maybe_trigger_story_event() -> void:
 	var event_data := StoryEvents.get_event_for_day(GameData.current_day)
 	if not event_data.is_empty():
+		_enter_story_focus()
 		GameData.daily_delta["events"].append(
 			"EVENT / STORY: " + str(event_data.get("title", ""))
 		)
