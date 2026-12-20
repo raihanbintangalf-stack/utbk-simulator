@@ -1,6 +1,20 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://story_dialog_ui.gd" id="1_dialog"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dialog"]
+bg_color = Color(0.992, 0.965, 0.89, 1)
+border_color = Color(0.851, 0.467, 0.212, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
 
 [node name="StoryDialogUi" type="Control"]
 layout_mode = 3
@@ -9,6 +23,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 0
 script = ExtResource("1_dialog")
 
 [node name="Backdrop" type="ColorRect" parent="."]
@@ -18,51 +33,79 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0, 0, 0, 0.68)
+color = Color(0.04, 0.04, 0.07, 0.55)
+mouse_filter = 0
+
+[node name="LeftPortrait" type="TextureRect" parent="."]
+layout_mode = 1
+anchor_left = 0.04
+anchor_top = 0.18
+anchor_right = 0.35
+anchor_bottom = 0.7
+expand_mode = 1
+stretch_mode = 4
 mouse_filter = 2
+visible = false
+
+[node name="RightPortrait" type="TextureRect" parent="."]
+layout_mode = 1
+anchor_left = 0.65
+anchor_top = 0.18
+anchor_right = 0.96
+anchor_bottom = 0.7
+expand_mode = 1
+stretch_mode = 4
+mouse_filter = 2
+visible = false
 
 [node name="Panel" type="PanelContainer" parent="."]
 layout_mode = 1
-anchor_left = 0.12
-anchor_top = 0.13
-anchor_right = 0.88
-anchor_bottom = 0.87
+anchor_left = 0.025
+anchor_top = 0.7
+anchor_right = 0.975
+anchor_bottom = 1.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_dialog")
 
 [node name="VBox" type="VBoxContainer" parent="Panel"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 6
 
-[node name="TitleLabel" type="Label" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 24
-text = "Story"
-
-[node name="SpeakerLabel" type="Label" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-
-[node name="DialogLabel" type="RichTextLabel" parent="Panel/VBox"]
-custom_minimum_size = Vector2(0, 150)
+[node name="ContentRow" type="HBoxContainer" parent="Panel/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
-fit_content = true
+theme_override_constants/separation = 14
+
+[node name="ContentColumn" type="VBoxContainer" parent="Panel/VBox/ContentRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+
+[node name="Header" type="HBoxContainer" parent="Panel/VBox/ContentRow/ContentColumn"]
+layout_mode = 2
+
+[node name="SpeakerLabel" type="Label" parent="Panel/VBox/ContentRow/ContentColumn/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.573, 0.251, 0.102, 1)
+theme_override_colors/font_outline_color = Color(0.353, 0.196, 0.118, 1)
+theme_override_constants/outline_size = 1
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 2
+
+[node name="DialogLabel" type="RichTextLabel" parent="Panel/VBox/ContentRow/ContentColumn"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/default_color = Color(0.247, 0.173, 0.122, 1)
+fit_content = false
 scroll_active = false
 
-[node name="ChoicesContainer" type="VBoxContainer" parent="Panel/VBox"]
+[node name="ChoicesContainer" type="HBoxContainer" parent="Panel/VBox/ContentRow/ContentColumn"]
 layout_mode = 2
-size_flags_vertical = 3
 theme_override_constants/separation = 8
 
-[node name="NextButton" type="Button" parent="Panel/VBox"]
+[node name="NextButton" type="Button" parent="Panel/VBox/ContentRow/ContentColumn"]
+custom_minimum_size = Vector2(112, 34)
 layout_mode = 2
 text = "Lanjut"
-
-[node name="NpcPortrait" type="TextureRect" parent="."]
-layout_mode = 1
-anchor_left = 0.82
-anchor_top = 0.02
-anchor_right = 0.98
-anchor_bottom = 0.25
-expand_mode = 1
-stretch_mode = 5
-mouse_filter = 2
