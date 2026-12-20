@@ -407,9 +407,9 @@ func _set_portrait(portrait: TextureRect, texture: Texture2D, side: String, alph
 
 func _set_portrait_anchors(portrait: TextureRect, left: float, right: float) -> void:
 	portrait.anchor_left = left
-	portrait.anchor_top = 0.18
+	portrait.anchor_top = 0.2
 	portrait.anchor_right = right
-	portrait.anchor_bottom = 0.7
+	portrait.anchor_bottom = 0.74
 	portrait.offset_left = 0.0
 	portrait.offset_top = 0.0
 	portrait.offset_right = 0.0
@@ -476,7 +476,7 @@ func _apply_portrait_bob(
 	if portrait == null:
 		return
 
-	var bob_offset := sin(phase) * amplitude
+	var bob_offset := -((sin(phase) + 1.0) * 0.5 * amplitude)
 	portrait.offset_left = base_offsets.x
 	portrait.offset_top = base_offsets.y + bob_offset
 	portrait.offset_right = base_offsets.z

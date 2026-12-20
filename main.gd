@@ -173,6 +173,10 @@ const DAYTIME_STORY_EVENTS: Dictionary = {
 	18: "Langit sore berwarna jingga; kamu mengingat alasan mulai berjuang untuk UTBK.",
 }
 
+const STORY_EVENT_BACKGROUND_PATHS: Dictionary = {
+	"home_dining_night": "res://assets/backgrounds/Ruang_Makan_Malam.svg",
+}
+
 const MC_EXPRESSION_TEXTURE_PATHS: Dictionary = {
 	"male": {
 		"normal": "res://assets/characters/mc_male.png",
@@ -235,6 +239,8 @@ var story_dialog_ui: Node
 var _story_focus_snapshot: Array[Dictionary] = []
 var _story_action_visibility: Array[bool] = []
 var _story_focus_active: bool = false
+var _story_background_snapshot: Dictionary = {}
+var _story_background_active: bool = false
 
 
 func _ready() -> void:
@@ -257,6 +263,7 @@ func _setup_story_dialog_ui() -> void:
 func _on_story_event_finished(_event_id: String) -> void:
 	_restore_story_focus()
 	_refresh_ui()
+	_restore_story_background()
 
 
 func _enter_story_focus() -> void:
@@ -306,6 +313,60 @@ func _get_story_snapshot_control(snapshot: Dictionary) -> Control:
 	if not is_instance_valid(node):
 		return null
 	return node as Control
+
+
+func _apply_story_event_background(event_data: Dictionary) -> void:
+	var background_key := str(event_data.get("background_key", "")).strip_edges()
+	if background_key.is_empty() or _story_background_active:
+		return
+	if not STORY_EVENT_BACKGROUND_PATHS.has(background_key):
+		push_warning("Unmapped story event background key '%s'." % background_key)
+		return
+	if (
+		not is_instance_valid(location_background_rect)
+		or not is_instance_valid(location_background_scrim)
+	):
+		push_warning("Story event background controls are unavailable.")
+		return
+
+	var texture_path := str(STORY_EVENT_BACKGROUND_PATHS[background_key])
+	if not ResourceLoader.exists(texture_path):
+		push_warning("Story event background texture is missing: %s" % texture_path)
+		return
+	var event_texture := load(texture_path) as Texture2D
+	if event_texture == null:
+		push_warning("Story event background could not be loaded: %s" % texture_path)
+		return
+
+	_story_background_snapshot = {
+		"texture": location_background_rect.texture,
+		"visible": location_background_rect.visible,
+		"scrim_color": location_background_scrim.color,
+		"scrim_visible": location_background_scrim.visible,
+	}
+	_story_background_active = true
+	location_background_rect.texture = event_texture
+	location_background_rect.visible = true
+	location_background_scrim.color = Color("#2D1B14", 0.12)
+	location_background_scrim.visible = true
+
+
+func _restore_story_background() -> void:
+	if not _story_background_active:
+		return
+
+	var snapshot := _story_background_snapshot
+	_story_background_snapshot = {}
+	_story_background_active = false
+	if is_instance_valid(location_background_rect):
+		location_background_rect.texture = snapshot.get("texture") as Texture2D
+		location_background_rect.visible = bool(snapshot.get("visible", false))
+	if is_instance_valid(location_background_scrim):
+		location_background_scrim.color = snapshot.get(
+			"scrim_color",
+			Color(0.0, 0.0, 0.0, 0.0)
+		)
+		location_background_scrim.visible = bool(snapshot.get("scrim_visible", false))
 
 
 func _restore_story_focus() -> void:
@@ -3748,6 +3809,7 @@ func _maybe_trigger_story_event() -> void:
 	var event_data := StoryEvents.get_event_for_day(GameData.current_day)
 	if not event_data.is_empty():
 		_enter_story_focus()
+		_apply_story_event_background(event_data)
 		GameData.daily_delta["events"].append(
 			"EVENT / STORY: " + str(event_data.get("title", ""))
 		)

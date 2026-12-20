@@ -194,6 +194,7 @@ const EVENTS := {
 		"id": "hari_55_surat_meja_makan",
 		"day": 55,
 		"title": "Surat di Meja Makan",
+		"background_key": "home_dining_night",
 		"npc_slot": "ibu",
 		"npc_expression": "forced_smile",
 		"mc_expression": "tired",

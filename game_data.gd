@@ -701,7 +701,7 @@ func apply_origin_bonus(origin: String) -> void:
 
 
 func _reset_core_stats() -> void:
-	current_day = 28 
+	current_day = 55 
 	max_days = 100
 	stamina = 100
 	max_stamina = 100
