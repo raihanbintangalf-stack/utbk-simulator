@@ -3654,11 +3654,13 @@ func _update_ui() -> void:
 	stress_bar.value = GameData.stress
 
 	money_label.text = "UANG: Rp %s" % _format_money(GameData.uang_saku)
-	var prediction := GameData.get_overall_prediction_range()
-	score_label.text = "PREDIKSI: %d ~ %d\nRincian 7 Subtes" % [
-		prediction.x,
-		prediction.y,
-	]
+	score_label.visible = session_index != 2
+	if score_label.visible:
+		var prediction := GameData.get_overall_prediction_range()
+		score_label.text = "PREDIKSI: %d ~ %d\nRincian 7 Subtes" % [
+			prediction.x,
+			prediction.y,
+		]
 	_apply_player_portrait_mood()
 	_update_mc_expression()
 
@@ -3968,34 +3970,23 @@ func _is_burnout() -> bool:
 
 
 func _trigger_burnout() -> void:
-	GameData.advance_subscription_days(2)
-	GameData.current_day += 2
-	GameData.stamina = mini(50, maxi(1, GameData.max_stamina))
-	GameData.stress = 40
-	GameData.current_hour = 7
+	var recovered_stamina := mini(50, maxi(1, GameData.max_stamina))
+	GameData.record_daily_change(
+		0,
+		recovered_stamina - GameData.stamina,
+		0,
+		0,
+		40 - GameData.stress,
+		0,
+		"BURNOUT / SAKIT! Sisa aktivitas hari ini dibatalkan."
+	)
+	GameData.current_hour = 20
 	_mc_study_session_active = false
-	GameData.reset_daily_delta()
 	current_location = "kelas"
 	awaiting_after_school_choice = false
 	afternoon_destination = ""
-	_set_news("BURNOUT / SAKIT! Istirahat total selama 2 hari.")
-	call_deferred("_refresh_after_burnout")
-
-
-func _refresh_after_burnout() -> void:
-	_refresh_ui()
-	_show_modal(
-		"BURNOUT / SAKIT!",
-		"Kamu terpaksa istirahat total selama 2 hari. Stamina pulih ke 50, Stress turun ke 40. Hari perjuangan bertambah 2 hari.",
-		[{"text": "LANJUTKAN", "callback": Callable(self, "_after_burnout")}]
-	)
-
-
-func _after_burnout() -> void:
-	if GameData.current_day > GameData.max_days:
-		_show_endgame()
-	else:
-		call_deferred("_refresh_ui")
+	_set_news("BURNOUT / SAKIT! Sisa aktivitas hari ini dibatalkan.")
+	call_deferred("_refresh_ui")
 
 
 func _show_endgame() -> void:
