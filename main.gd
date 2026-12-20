@@ -233,6 +233,7 @@ var _game_over: bool = false
 var _marquee_needs_reset: bool = false
 var story_dialog_ui: Node
 var _story_focus_snapshot: Array[Dictionary] = []
+var _story_action_visibility: Array[bool] = []
 var _story_focus_active: bool = false
 
 
@@ -263,13 +264,17 @@ func _enter_story_focus() -> void:
 		return
 	_story_focus_active = true
 	_story_focus_snapshot.clear()
+	_story_action_visibility.clear()
 	_hide_control_for_story(player_portrait)
 
 	if is_instance_valid(stage_container):
 		for node in stage_container.find_children("*", "Button", true, false):
+			if not is_instance_valid(node):
+				continue
 			var control := node as Control
 			if control != null:
-				_hide_control_for_story(control)
+				_story_action_visibility.append(control.visible)
+				control.visible = false
 
 	_hide_control_for_story(phone_button)
 	_hide_control_for_story(phone_overlay)
@@ -277,26 +282,59 @@ func _enter_story_focus() -> void:
 	_hide_control_for_story(sleep_transition_overlay)
 
 
-func _hide_control_for_story(control: Control) -> void:
-	if not is_instance_valid(control):
+func _hide_control_for_story(node: Variant) -> void:
+	if not is_instance_valid(node):
+		return
+	var control := node as Control
+	if control == null:
 		return
 	for snapshot in _story_focus_snapshot:
-		if snapshot["control"] == control:
+		if _get_story_snapshot_control(snapshot) == control:
 			return
 	_story_focus_snapshot.append({
-		"control": control,
+		"control_ref": weakref(control),
 		"visible": control.visible,
 	})
 	control.visible = false
 
 
+func _get_story_snapshot_control(snapshot: Dictionary) -> Control:
+	var control_ref: WeakRef = snapshot.get("control_ref")
+	if control_ref == null:
+		return null
+	var node: Variant = control_ref.get_ref()
+	if not is_instance_valid(node):
+		return null
+	return node as Control
+
+
 func _restore_story_focus() -> void:
-	for snapshot in _story_focus_snapshot:
-		var control: Control = snapshot["control"]
-		if is_instance_valid(control):
-			control.visible = bool(snapshot["visible"])
+	var snapshots := _story_focus_snapshot.duplicate()
 	_story_focus_snapshot.clear()
+	var action_visibility := _story_action_visibility.duplicate()
+	_story_action_visibility.clear()
 	_story_focus_active = false
+
+	for snapshot in snapshots:
+		var control := _get_story_snapshot_control(snapshot)
+		if is_instance_valid(control):
+			control.visible = bool(snapshot.get("visible", true))
+
+	if not is_instance_valid(stage_container):
+		return
+	var buttons := stage_container.find_children("*", "Button", true, false)
+	for index in range(buttons.size()):
+		var node: Variant = buttons[index]
+		if not is_instance_valid(node):
+			continue
+		var control := node as Control
+		if control == null:
+			continue
+		control.visible = (
+			bool(action_visibility[index])
+			if index < action_visibility.size()
+			else true
+		)
 
 
 func _build_ui() -> void:

@@ -118,13 +118,22 @@ var _typewriter_tween: Tween
 var _is_typing: bool = false
 var _event_transition_active: bool = false
 var _reply_stage: String = ""
+var _left_portrait_bob_tween: Tween
+var _right_portrait_bob_tween: Tween
+var _left_portrait_base_offsets := Vector4.ZERO
+var _right_portrait_base_offsets := Vector4.ZERO
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	_clear_portraits()
+	visibility_changed.connect(_on_visibility_changed)
 	next_button.pressed.connect(_on_next_pressed)
 	_style_dialog_button(next_button)
+
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		_stop_portrait_bobs()
 
 func start_event(event_data: Dictionary) -> void:
 	if event_data.is_empty() or _event_transition_active:
@@ -393,6 +402,7 @@ func _set_portrait(portrait: TextureRect, texture: Texture2D, side: String, alph
 	portrait.texture = texture
 	portrait.modulate = Color(1.0, 1.0, 1.0, alpha)
 	portrait.visible = true
+	_start_portrait_bob(portrait, is_equal_approx(alpha, 1.0))
 
 
 func _set_portrait_anchors(portrait: TextureRect, left: float, right: float) -> void:
@@ -407,11 +417,95 @@ func _set_portrait_anchors(portrait: TextureRect, left: float, right: float) -> 
 
 
 func _clear_portraits() -> void:
+	_stop_portrait_bobs()
 	for portrait in [left_portrait, right_portrait]:
+		if not is_instance_valid(portrait):
+			continue
 		portrait.texture = null
 		portrait.modulate = Color.WHITE
 		portrait.visible = false
 		_set_portrait_anchors(portrait, 0.04, 0.35)
+
+
+func _start_portrait_bob(portrait: TextureRect, is_speaking: bool) -> void:
+	if not is_instance_valid(portrait):
+		return
+
+	var is_left := portrait == left_portrait
+	var base_offsets := Vector4(
+		portrait.offset_left,
+		portrait.offset_top,
+		portrait.offset_right,
+		portrait.offset_bottom
+	)
+	var previous_tween := _left_portrait_bob_tween if is_left else _right_portrait_bob_tween
+	if previous_tween != null and previous_tween.is_running():
+		previous_tween.kill()
+
+	var amplitude := 4.0 if is_speaking else 2.5
+	var period := 1.8 if is_speaking else 2.1
+	var bob_tween := create_tween().set_loops()
+	bob_tween.tween_method(
+		Callable(self, "_apply_portrait_bob").bind(
+			weakref(portrait),
+			base_offsets,
+			amplitude
+		),
+		0.0,
+		TAU,
+		period
+	)
+	if is_left:
+		_left_portrait_base_offsets = base_offsets
+		_left_portrait_bob_tween = bob_tween
+	else:
+		_right_portrait_base_offsets = base_offsets
+		_right_portrait_bob_tween = bob_tween
+
+
+func _apply_portrait_bob(
+	phase: float,
+	portrait_ref: WeakRef,
+	base_offsets: Vector4,
+	amplitude: float
+) -> void:
+	var node: Variant = portrait_ref.get_ref()
+	if not is_instance_valid(node):
+		return
+	var portrait := node as TextureRect
+	if portrait == null:
+		return
+
+	var bob_offset := sin(phase) * amplitude
+	portrait.offset_left = base_offsets.x
+	portrait.offset_top = base_offsets.y + bob_offset
+	portrait.offset_right = base_offsets.z
+	portrait.offset_bottom = base_offsets.w + bob_offset
+
+
+func _stop_portrait_bobs() -> void:
+	if _left_portrait_bob_tween != null and _left_portrait_bob_tween.is_running():
+		_left_portrait_bob_tween.kill()
+	_left_portrait_bob_tween = null
+	if _right_portrait_bob_tween != null and _right_portrait_bob_tween.is_running():
+		_right_portrait_bob_tween.kill()
+	_right_portrait_bob_tween = null
+
+	if is_instance_valid(left_portrait):
+		_restore_portrait_offsets(left_portrait, _left_portrait_base_offsets)
+	if is_instance_valid(right_portrait):
+		_restore_portrait_offsets(right_portrait, _right_portrait_base_offsets)
+	_left_portrait_base_offsets = Vector4.ZERO
+	_right_portrait_base_offsets = Vector4.ZERO
+
+
+func _restore_portrait_offsets(portrait: TextureRect, offsets: Vector4) -> void:
+	if not is_instance_valid(portrait):
+		return
+	portrait.offset_left = offsets.x
+	portrait.offset_top = offsets.y
+	portrait.offset_right = offsets.z
+	portrait.offset_bottom = offsets.w
 
 
 func _is_narrator(speaker: String) -> bool:
