@@ -134,6 +134,7 @@ var _form_valid: bool = false
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	randomize()
+	AudioManager.play_bgm("res://assets/audio/bgm/bgm_pendaftaran.mp3")
 	ptn_options = GameData.get_snbt_ptns()
 	_build_ui()
 
@@ -807,6 +808,7 @@ func _on_start_pressed() -> void:
 
 	var origin: Dictionary = ORIGINS[selected_origin]
 	GameData.reset_new_game()
+	StoryEvents.reset_story()
 	GameData.player_name = name_input.text.strip_edges()
 	GameData.player_gender = "female" if gender_buttons["Perempuan"].button_pressed else "male"
 	GameData.origin_id = origin["id"]

@@ -231,13 +231,28 @@ var bimbel_visit_count: int = 0
 var _current_action_draw: Array = []
 var _game_over: bool = false
 var _marquee_needs_reset: bool = false
+var story_dialog_ui: Node
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	randomize()
+	AudioManager.play_bgm("res://assets/audio/bgm/bgm_pagi.mp3")
 	_build_ui()
+	_setup_story_dialog_ui()
 	_update_ui()
+
+
+func _setup_story_dialog_ui() -> void:
+	story_dialog_ui = preload("res://story_dialog_ui.tscn").instantiate()
+	story_dialog_ui.connect(
+		"event_finished", Callable(self, "_on_story_event_finished")
+	)
+	add_child(story_dialog_ui)
+
+
+func _on_story_event_finished(_event_id: String) -> void:
+	_refresh_ui()
 
 
 func _build_ui() -> void:
@@ -3646,6 +3661,15 @@ func _get_next_news_message() -> String:
 
 
 func _maybe_trigger_story_event() -> void:
+	var event_data := StoryEvents.get_event_for_day(GameData.current_day)
+	if not event_data.is_empty():
+		GameData.daily_delta["events"].append(
+			"EVENT / STORY: " + str(event_data.get("title", ""))
+		)
+		_set_news("EVENT / STORY: " + str(event_data.get("title", "")))
+		story_dialog_ui.call("start_event", event_data)
+		return
+
 	if not DAYTIME_STORY_EVENTS.has(GameData.current_hour):
 		return
 	if randi_range(1, 100) > 35:

@@ -159,7 +159,9 @@ const BIMBEL_OPTIONS: Dictionary = {
 }
 
 var player_name: String = ""
-var player_gender: String = "male"
+var player_gender: String = "male":
+	set(value):
+		player_gender = "female" if value.strip_edges().to_lower() == "female" else "male"
 var origin_id: String = "ambis"
 var origin_title: String = ""
 var selected_majors: Array[Dictionary] = []
@@ -616,6 +618,37 @@ func reset_daily_delta() -> void:
 	}
 
 
+func apply_event_stats(stats: Dictionary) -> void:
+	var previous_stamina := stamina
+	var previous_fokus := fokus
+	var previous_stress := stress
+	var previous_uang := uang_saku
+
+	for stat_name in stats:
+		var raw_amount: Variant = stats[stat_name]
+		if not (raw_amount is int or raw_amount is float):
+			push_warning("Ignoring non-numeric story stat '%s'." % str(stat_name))
+			continue
+
+		var amount := int(raw_amount)
+		match str(stat_name):
+			"stamina":
+				stamina = clampi(stamina + amount, 0, maxi(0, max_stamina))
+			"fokus":
+				fokus = clampi(fokus + amount, 0, 100)
+			"stress":
+				stress = clampi(stress + amount, 0, 100)
+			"uang":
+				uang_saku = maxi(0, uang_saku + amount)
+			_:
+				push_warning("Ignoring unknown story stat '%s'." % str(stat_name))
+
+	daily_delta["stamina"] += stamina - previous_stamina
+	daily_delta["fokus"] += fokus - previous_fokus
+	daily_delta["stress"] += stress - previous_stress
+	daily_delta["uang"] += uang_saku - previous_uang
+
+
 func record_daily_change(
 	skor_d: int,
 	stam_d: int,
@@ -668,7 +701,7 @@ func apply_origin_bonus(origin: String) -> void:
 
 
 func _reset_core_stats() -> void:
-	current_day = 1
+	current_day = 99
 	max_days = 100
 	stamina = 100
 	max_stamina = 100

@@ -18,6 +18,8 @@ config/icon="res://icon.svg"
 [autoload]
 
 GameData="*res://game_data.gd"
+AudioManager="*res://audio_manager.gd"
+StoryEvents="*res://story_events.gd"
 
 [display]
 

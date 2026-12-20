@@ -38,6 +38,8 @@ var content_vbox: VBoxContainer
 func _ready() -> void:
 	# Root fills the full 1280x720 screen — no cropping of the left side.
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	bgm_volume = AudioManager.get_bgm_volume()
+	AudioManager.play_bgm("res://assets/audio/bgm/bgm_mainmenu.mp3")
 
 	_build_background()
 	_build_title_section()
@@ -139,7 +141,7 @@ func _build_title_section() -> void:
 
 func _build_footer() -> void:
 	var footer = Label.new()
-	footer.text = "v0.1 Alpha • Built with Godot 4"
+	footer.text = "v0.1 Alpha"
 	footer.position = Vector2(20, 690)
 	footer.add_theme_font_size_override("font_size", 14)
 	footer.add_theme_color_override("font_color", Color("#5D4037"))
@@ -503,7 +505,10 @@ func _popup_leaderboard() -> void:
 
 func _popup_settings() -> void:
 	# --- Row 1: BGM Volume ---
-	_make_settings_row("Volume Musik (BGM)", 0, 100, 1, 80, Color("#D97706"), _on_bgm_changed)
+	_make_settings_row(
+		"Volume Musik (BGM)", 0, 100, 1, bgm_volume * 100.0,
+		Color("#D97706"), _on_bgm_changed
+	)
 
 	# --- Row 2: SFX Volume ---
 	_make_settings_row("Volume Efek Suara (SFX)", 0, 100, 1, 90, Color("#D97706"), _on_sfx_changed)
@@ -631,12 +636,7 @@ func _on_bgm_changed(val: float, lbl: Label) -> void:
 	var pct = int(val)
 	lbl.text = str(pct) + "%"
 	bgm_volume = val / 100.0
-	var bus_idx = AudioServer.get_bus_index("Master")
-	if bus_idx >= 0:
-		# Map 0-100 to -80dB .. 0dB
-		var db = -80.0 + (val / 100.0) * 80.0
-		AudioServer.set_bus_volume_db(bus_idx, db)
-		print("Volume BGM: ", pct, "%")
+	AudioManager.set_bgm_volume(bgm_volume)
 
 
 func _on_sfx_changed(val: float, lbl: Label) -> void:
@@ -662,6 +662,7 @@ func _on_fullscreen_toggled(pressed: bool) -> void:
 
 func _on_reset_pressed(chk: CheckButton, lbl: Label) -> void:
 	bgm_volume = 0.7
+	AudioManager.set_bgm_volume(bgm_volume)
 	sfx_volume = 0.8
 	text_speed = 2
 	fullscreen_mode = false
@@ -710,5 +711,6 @@ func _on_credits_pressed() -> void:
 
 func _on_reset_data_pressed() -> void:
 	bgm_volume = 0.7
+	AudioManager.set_bgm_volume(bgm_volume)
 	sfx_volume = 0.8
 	print("Data pengaturan direset ke default.")
