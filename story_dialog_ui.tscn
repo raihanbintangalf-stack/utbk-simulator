@@ -94,10 +94,12 @@ theme_override_font_sizes/font_size = 24
 horizontal_alignment = 2
 
 [node name="DialogLabel" type="RichTextLabel" parent="Panel/VBox/ContentRow/ContentColumn"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_colors/default_color = Color(0.247, 0.173, 0.122, 1)
+theme_override_constants/line_separation = 4
+theme_override_font_sizes/normal_font_size = 20
 fit_content = false
 scroll_active = false
 

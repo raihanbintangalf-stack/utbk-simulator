@@ -105,8 +105,8 @@ const PORTRAIT_BASE_PATHS: Dictionary = {
 	"pak_budi": "res://assets/characters/npc5_pakbudi.png",
 }
 
-const EVENT_FADE_SECONDS := 0.35
-const EVENT_BLACK_HOLD_SECONDS := 1.0
+const EVENT_FADE_SECONDS := 0.25
+const EVENT_BLACK_HOLD_SECONDS := 0.3
 const DEFAULT_TYPEWRITER_SECONDS_PER_CHARACTER := 0.025
 
 var current_event: Dictionary = {}
@@ -117,6 +117,7 @@ var _logged_missing_portrait_keys: Dictionary = {}
 var _typewriter_tween: Tween
 var _is_typing: bool = false
 var _event_transition_active: bool = false
+var _reply_stage: String = ""
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -132,6 +133,7 @@ func start_event(event_data: Dictionary) -> void:
 	line_index = 0
 	in_reply_phase = false
 	pending_reply = {}
+	_reply_stage = ""
 	_stop_typewriter()
 	visible = true
 	panel.visible = false
@@ -191,36 +193,68 @@ func _populate_choices() -> void:
 func _on_choice_selected(choice: Dictionary) -> void:
 	_clear_choices()
 	StoryEvents.apply_choice_effects(choice)
-	var reply_speaker := str(choice.get("reply_speaker", ""))
-	speaker_label.text = StoryEvents.format_text(reply_speaker)
-	_show_dialog_text(str(choice.get("reply_text", "")))
+	pending_reply = choice.duplicate(true)
+	in_reply_phase = true
+	_reply_stage = "mc"
+	var mc_speaker := GameData.player_name.strip_edges()
+	if mc_speaker.is_empty():
+		mc_speaker = "Kamu"
+	speaker_label.text = StoryEvents.format_text(mc_speaker)
+	_show_dialog_text(str(choice.get("mc_reply_text", choice.get("text", ""))))
 	_update_portraits(
-		reply_speaker,
+		mc_speaker,
 		str(choice.get("npc_expression", current_event.get("npc_expression", "normal"))),
 		str(choice.get("mc_expression", current_event.get("mc_expression", "")))
 	)
-	in_reply_phase = true
 	next_button.visible = true
-	next_button.text = "Selesai"
+	next_button.text = "Lanjut"
 
 func _on_next_pressed() -> void:
 	if _is_typing:
 		_finish_typewriter()
 		return
 	if in_reply_phase:
-		var ev_id := str(current_event.get("id", ""))
-		StoryEvents.mark_event_triggered(ev_id)
-		visible = false
-		_stop_typewriter()
-		_clear_choices()
-		_clear_portraits()
-		current_event.clear()
-		line_index = 0
-		in_reply_phase = false
-		event_finished.emit(ev_id)
+		if _reply_stage == "mc":
+			_show_npc_reply()
+		else:
+			_finish_event()
 		return
 	line_index += 1
 	_show_current_line()
+
+
+func _show_npc_reply() -> void:
+	var reply_text := str(pending_reply.get("reply_text", ""))
+	if reply_text.is_empty():
+		_finish_event()
+		return
+
+	_reply_stage = "npc"
+	var reply_speaker := str(pending_reply.get("reply_speaker", ""))
+	speaker_label.text = StoryEvents.format_text(reply_speaker)
+	_show_dialog_text(reply_text)
+	_update_portraits(
+		reply_speaker,
+		str(pending_reply.get("npc_expression", current_event.get("npc_expression", "normal"))),
+		str(pending_reply.get("mc_expression", current_event.get("mc_expression", "")))
+	)
+	next_button.visible = true
+	next_button.text = "Selesai"
+
+
+func _finish_event() -> void:
+	var ev_id := str(current_event.get("id", ""))
+	StoryEvents.mark_event_triggered(ev_id)
+	visible = false
+	_stop_typewriter()
+	_clear_choices()
+	_clear_portraits()
+	current_event.clear()
+	pending_reply.clear()
+	line_index = 0
+	in_reply_phase = false
+	_reply_stage = ""
+	event_finished.emit(ev_id)
 
 
 func _show_dialog_text(raw_text: String) -> void:
@@ -306,11 +340,13 @@ func _update_portraits(speaker: String, npc_expression: String, mc_expression: S
 
 
 func _get_mc_portrait(expression: String) -> Texture2D:
-	if expression.is_empty():
-		return null
+	var resolved_expression := expression if not expression.is_empty() else "normal"
 	var gender := "female" if GameData.player_gender == "female" else "male"
 	var slot_key := "mc_%s" % gender
-	return _load_portrait_texture("%s_%s" % [slot_key, expression], slot_key)
+	return _load_portrait_texture(
+		"%s_%s" % [slot_key, resolved_expression],
+		slot_key
+	)
 
 
 func _get_npc_portrait(slot: String, expression: String) -> Texture2D:
