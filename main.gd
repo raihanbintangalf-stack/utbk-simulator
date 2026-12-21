@@ -3906,7 +3906,7 @@ func _update_ui() -> void:
 	score_label.visible = session_index != 2
 	if score_label.visible:
 		var prediction := GameData.get_overall_prediction_range()
-			score_label.text = "EST. TERENDAH: %d ~ 1000\nRincian 7 Subtes" % [
+		score_label.text = "EST. TERENDAH: %d ~ 1000\nRincian 7 Subtes" % [
 			prediction.x,
 		]
 	_apply_player_portrait_mood()
