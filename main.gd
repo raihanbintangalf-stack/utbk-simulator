@@ -3005,8 +3005,13 @@ func _build_night_scene_dashboard_legacy(stage: Control) -> void:
 	mentor_advice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mentor_content.add_child(mentor_advice)
 
+	var sleep_button_text := (
+		"Menuju ke Tes UTBK"
+		if GameData.current_day >= GameData.max_days
+		else "TIDUR & LANJUT HARI BERIKUTNYA (07:00 WIB)  •  +35 Stamina, -18 Stress"
+	)
 	var sleep_button := _make_choice_button(
-		"TIDUR & LANJUT HARI BERIKUTNYA (07:00 WIB)  •  +35 Stamina, -18 Stress",
+		sleep_button_text,
 		Callable(self, "_on_sleep_next_day"),
 		Vector2(0, 52),
 		Color("#C2410C")
@@ -4251,6 +4256,13 @@ func _on_sleep_next_day() -> void:
 	blackout.set_trans(Tween.TRANS_LINEAR)
 	blackout.tween_property(sleep_transition_overlay, "color:a", 1.0, 0.08)
 	await blackout.finished
+
+	if GameData.current_day >= GameData.max_days:
+		sleep_transition_overlay.visible = false
+		sleep_transition_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_sleep_transition_active = false
+		_show_endgame()
+		return
 
 	GameData.record_daily_change(
 		0, 35, 0, 0, -18, 0, "Tidur malam: Stamina +35, Stress -18."
