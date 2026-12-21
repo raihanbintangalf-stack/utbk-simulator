@@ -258,6 +258,7 @@ var _current_action_draw: Array = []
 var _game_over: bool = false
 var _marquee_needs_reset: bool = false
 var story_dialog_ui: Node
+var _story_lock_active: bool = false
 var _story_event_check_pending: bool = false
 var _story_event_check_include_daytime: bool = false
 var _story_focus_snapshot: Array[Dictionary] = []
@@ -279,6 +280,10 @@ func _ready() -> void:
 
 func _setup_story_dialog_ui() -> void:
 	story_dialog_ui = preload("res://story_dialog_ui.tscn").instantiate()
+	var dialog_control := story_dialog_ui as Control
+	if dialog_control != null:
+		dialog_control.z_index = 100
+		dialog_control.mouse_filter = Control.MOUSE_FILTER_STOP
 	story_dialog_ui.connect(
 		"event_finished", Callable(self, "_on_story_event_finished")
 	)
@@ -287,21 +292,27 @@ func _setup_story_dialog_ui() -> void:
 
 func _on_story_event_finished(_event_id: String) -> void:
 	_restore_story_focus()
-	_refresh_ui()
 	_restore_story_background()
-	if _story_event_check_pending:
-		var include_daytime := _story_event_check_include_daytime
-		_story_event_check_pending = false
-		_story_event_check_include_daytime = false
-		call_deferred("_maybe_trigger_story_event", include_daytime)
+	var should_check_pending := _story_event_check_pending
+	var include_daytime := _story_event_check_include_daytime
+	_story_event_check_pending = false
+	_story_event_check_include_daytime = false
+	_story_lock_active = false
+	if should_check_pending:
+		_maybe_trigger_story_event(include_daytime)
+		if _story_lock_active:
+			return
+	_refresh_ui()
 
 
 func _enter_story_focus() -> void:
+	_story_lock_active = true
 	if _story_focus_active:
 		return
 	_story_focus_active = true
 	_story_focus_snapshot.clear()
 	_story_action_visibility.clear()
+	_hide_control_for_story(stage_container)
 	_hide_control_for_story(player_portrait)
 
 	if is_instance_valid(stage_container):
@@ -1397,7 +1408,7 @@ func _build_money_stat() -> PanelContainer:
 
 
 func _build_session_stage() -> void:
-	if stage_container == null:
+	if _story_lock_active or stage_container == null:
 		return
 	_clear_location_background()
 	player_portrait = null
@@ -2531,19 +2542,6 @@ func _build_night_scene(stage: Control) -> void:
 	title.add_theme_color_override("font_color", Color("#2D1B14"))
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(title)
-	var passing_grade := "—"
-	if not GameData.selected_majors.is_empty():
-		passing_grade = str(GameData.selected_majors[0].get("passing_grade", "—"))
-	var score_label := Label.new()
-	score_label.text = "Skor TO: %d / %s" % [GameData.skor_tryout, passing_grade]
-	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	score_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	score_label.add_theme_font_size_override("font_size", 13)
-	score_label.add_theme_font_override("font", _make_bold_ui_font())
-	score_label.add_theme_color_override("font_color", Color("#2D1B14"))
-	score_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.add_child(score_label)
-
 	var monologue := Label.new()
 	monologue.text = _generate_night_monologue()
 	monologue.custom_minimum_size.y = 62
@@ -3872,11 +3870,25 @@ func _update_ui() -> void:
 
 
 func _refresh_ui() -> void:
+	if _story_lock_active:
+		return
 	_update_ui()
 	_build_session_stage()
 
 
 func _refresh_ui_and_check_story_event(include_daytime: bool = true) -> void:
+	if _story_lock_active:
+		_story_event_check_pending = true
+		_story_event_check_include_daytime = (
+			_story_event_check_include_daytime or include_daytime
+		)
+		return
+	if _has_eligible_story_event():
+		_maybe_trigger_story_event(include_daytime)
+		if _story_lock_active:
+			return
+		_refresh_ui()
+		return
 	_refresh_ui()
 	_maybe_trigger_story_event(include_daytime)
 
@@ -3956,11 +3968,18 @@ func _get_next_news_message() -> String:
 
 
 func _maybe_trigger_story_event(include_daytime: bool = true) -> bool:
+	if _story_lock_active:
+		_story_event_check_pending = true
+		_story_event_check_include_daytime = (
+			_story_event_check_include_daytime or include_daytime
+		)
+		return true
 	if not is_instance_valid(story_dialog_ui):
 		push_warning("Story event check skipped because the dialogue UI is unavailable.")
 		return false
 	var dialog_control := story_dialog_ui as Control
 	if dialog_control != null and dialog_control.visible:
+		_enter_story_focus()
 		_story_event_check_pending = true
 		_story_event_check_include_daytime = (
 			_story_event_check_include_daytime or include_daytime
@@ -3999,8 +4018,16 @@ func _maybe_trigger_story_event(include_daytime: bool = true) -> bool:
 	return true
 
 
+func _has_eligible_story_event() -> bool:
+	var event_data := StoryEvents.get_event_for_day(GameData.current_day)
+	return (
+		not event_data.is_empty()
+		and GameData.current_hour >= int(event_data.get("trigger_hour", 0))
+	)
+
+
 func _on_location_action(action: Dictionary) -> void:
-	if _game_over or GameData.get_session_index() == 2:
+	if _game_over or _story_lock_active or GameData.get_session_index() == 2:
 		return
 
 	var money_delta := int(action["money_delta"])
@@ -4124,7 +4151,12 @@ func _skill_display_name(category: String) -> String:
 
 
 func _on_sleep_next_day() -> void:
-	if _sleep_transition_active or _game_over or GameData.get_session_index() != 2:
+	if (
+		_sleep_transition_active
+		or _game_over
+		or _story_lock_active
+		or GameData.get_session_index() != 2
+	):
 		return
 	if not _is_burnout() and _maybe_trigger_story_event():
 		return
@@ -4200,6 +4232,8 @@ func _is_burnout() -> bool:
 
 
 func _trigger_burnout() -> void:
+	if _story_lock_active:
+		return
 	var recovered_stamina := mini(50, maxi(1, GameData.max_stamina))
 	GameData.record_daily_change(
 		0,
