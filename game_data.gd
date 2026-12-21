@@ -436,9 +436,15 @@ func get_subtest_topic(subtest: String, level: int) -> String:
 
 
 func get_active_bimbel_option() -> Dictionary:
-	if bimbel_days_left <= 0 or not BIMBEL_OPTIONS.has(active_bimbel_id):
+	var package_id := active_bimbel_id
+	match package_id:
+		"ruang_belajar":
+			package_id = "ruangbelajar"
+		"ganesha_pro":
+			package_id = "ganeshapro"
+	if bimbel_days_left <= 0 or not BIMBEL_OPTIONS.has(package_id):
 		return {}
-	return BIMBEL_OPTIONS[active_bimbel_id]
+	return BIMBEL_OPTIONS[package_id]
 
 
 func get_active_bimbel_study_bonus(subtest_code: String, location: String) -> int:
@@ -701,7 +707,7 @@ func apply_origin_bonus(origin: String) -> void:
 
 
 func _reset_core_stats() -> void:
-	current_day = 55 
+	current_day = 1 
 	max_days = 100
 	stamina = 100
 	max_stamina = 100

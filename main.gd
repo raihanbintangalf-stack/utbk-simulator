@@ -177,6 +177,24 @@ const STORY_EVENT_BACKGROUND_PATHS: Dictionary = {
 	"home_dining_night": "res://assets/backgrounds/Ruang_Makan_Malam.svg",
 }
 
+const BIMBEL_PROVIDER_ASSETS: Dictionary = {
+	"ruang_belajar": {
+		"logo": "res://assets/logo/logo_RuangBelajar.png",
+		"day_background": "res://assets/backgrounds/kelas_bimbel_ruangkelas.jpeg",
+		"night_background": "res://assets/backgrounds/kelas_bimbel_ruangkelas_malam.jpeg",
+	},
+	"ganesha_pro": {
+		"logo": "res://assets/logo/logo_ganeshapro.png",
+		"day_background": "res://assets/backgrounds/kelas_bimbel_ganeshapro.jpeg",
+		"night_background": "res://assets/backgrounds/kelas_bimbel_ganeshapro_malam.jpeg",
+	},
+	"intensif": {
+		"logo": "res://assets/logo/logo_IntenSif.png",
+		"day_background": "res://assets/backgrounds/kelas_bimbel_IntenSif.jpeg",
+		"night_background": "res://assets/backgrounds/kelas_bimbel_IntenSif_malam.jpeg",
+	},
+}
+
 const MC_EXPRESSION_TEXTURE_PATHS: Dictionary = {
 	"male": {
 		"normal": "res://assets/characters/mc_male.png",
@@ -897,7 +915,11 @@ func _add_phone_bimbel_card(
 	)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(title)
-	if GameData.active_bimbel_id == package_id and GameData.bimbel_days_left > 0:
+	var active_option := GameData.get_active_bimbel_option()
+	if (
+		not active_option.is_empty()
+		and str(active_option.get("name", "")) == str(option.get("name", ""))
+	):
 		var active_badge := _phone_label(
 			"AKTIF %dH" % GameData.bimbel_days_left, 11, Color("#4ADE80"), true
 		)
@@ -1623,6 +1645,14 @@ func _build_after_school_choice_stage(stage: Control) -> void:
 				str(active_bimbel["name"]),
 				GameData.bimbel_days_left,
 			]
+	if _is_bimbel_subscription_required():
+		choices[0]["title"] = "Bimbel (Terkunci)"
+		choices[0]["summary"] = "Berlangganan bimbel untuk membuka lokasi ini."
+		choices[0]["badge"] = "TERKUNCI"
+		choices[0]["fill"] = "#E5E7EB"
+		choices[0]["hover"] = "#D1D5DB"
+		choices[0]["pressed"] = "#9CA3AF"
+		choices[0]["theme"] = "#6B7280"
 	if GameData.gym_membership_days_left > 0:
 		choices[2]["title"] = "Ke Gym (Member)"
 		choices[2]["summary"] = "Member aktif %d hari lagi. Latihan di gym lebih hemat stamina." % [
@@ -1731,6 +1761,9 @@ func _choose_after_school_destination(location: String, announcement: String) ->
 		return
 	if location not in ["bimbel", "cafe", "taman_gym", "kamar_tidur"]:
 		return
+	if location == "bimbel" and _is_bimbel_subscription_required():
+		_set_news("Kamu belum berlangganan bimbel")
+		return
 
 	current_location = location
 	afternoon_destination = location
@@ -1810,17 +1843,21 @@ func _build_destination_backdrop(stage: Control, destination: String) -> void:
 					stage, Vector2(0, 338), Vector2(1280, 162), ground_color
 				)
 		"bimbel":
-			_add_full_background(stage, Color("#F2DDB5"))
-			ground_color = Color("#C98A58")
-			_room_panel(
-				stage, Vector2(260, 55), Vector2(760, 205),
-				Color("#245448"), Color("#6B3F24"), 5
+			has_custom_background = _add_location_background(
+				stage, destination, Color("#F2DDB5")
 			)
-			_add_room_block(stage, Vector2(0, 330), Vector2(1280, 170), ground_color)
-			for x in [150, 490, 830]:
-				_add_room_block(stage, Vector2(x, 285), Vector2(250, 18), Color("#A85F32"))
-				_add_room_block(stage, Vector2(x + 24, 303), Vector2(16, 44), Color("#8C4B2B"))
-				_add_room_block(stage, Vector2(x + 210, 303), Vector2(16, 44), Color("#8C4B2B"))
+			ground_color = Color("#C98A58")
+			if not has_custom_background:
+				_add_full_background(stage, Color("#F2DDB5"))
+				_room_panel(
+					stage, Vector2(260, 55), Vector2(760, 205),
+					Color("#245448"), Color("#6B3F24"), 5
+				)
+				_add_room_block(stage, Vector2(0, 330), Vector2(1280, 170), ground_color)
+				for x in [150, 490, 830]:
+					_add_room_block(stage, Vector2(x, 285), Vector2(250, 18), Color("#A85F32"))
+					_add_room_block(stage, Vector2(x + 24, 303), Vector2(16, 44), Color("#8C4B2B"))
+					_add_room_block(stage, Vector2(x + 210, 303), Vector2(16, 44), Color("#8C4B2B"))
 		"jalan_raya":
 			ground_color = Color("#625B54")
 			has_custom_background = _add_location_background(
@@ -1897,6 +1934,8 @@ func _build_destination_backdrop(stage: Control, destination: String) -> void:
 		ground.color = ground_color
 		ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stage.add_child(ground)
+	if destination == "bimbel":
+		_add_bimbel_provider_logo(stage)
 	_add_location_switch_button(stage)
 	_add_player_portrait(stage)
 	_add_location_action_row(stage)
@@ -1943,7 +1982,14 @@ func _open_location_picker() -> void:
 	var locations := [
 		{"text": "TAMAN & GYM", "id": "taman_gym"},
 		{"text": "CAFE & WARKOP", "id": "cafe"},
-		{"text": "RUANG BIMBEL", "id": "bimbel"},
+		{
+			"text": (
+				"RUANG BIMBEL (TERKUNCI)"
+				if _is_bimbel_subscription_required()
+				else "RUANG BIMBEL"
+			),
+			"id": "bimbel",
+		},
 		{"text": "JALAN RAYA", "id": "jalan_raya"},
 		{"text": "KAMAR TIDUR", "id": "kamar_tidur"},
 	]
@@ -1958,6 +2004,9 @@ func _open_location_picker() -> void:
 
 func _select_location(location: String) -> void:
 	if GameData.get_session_index() != 1 or not _is_afternoon_location(location):
+		return
+	if location == "bimbel" and _is_bimbel_subscription_required():
+		_set_news("Kamu belum berlangganan bimbel")
 		return
 	current_location = location
 	_mc_study_session_active = false
@@ -3499,6 +3548,15 @@ func _add_location_background(
 				if GameData.current_hour < 17
 				else "res://assets/backgrounds/Tempat_Kerja_Malam.jpeg"
 			)
+		"bimbel":
+			var provider_assets: Dictionary = BIMBEL_PROVIDER_ASSETS[
+				_get_bimbel_provider_id()
+			]
+			texture_path = str(
+				provider_assets["night_background"]
+				if GameData.current_hour >= 17
+				else provider_assets["day_background"]
+			)
 		_:
 			_clear_location_background()
 			_add_full_background(stage, fallback_color)
@@ -3522,6 +3580,61 @@ func _add_location_background(
 	)
 	location_background_scrim.visible = true
 	return true
+
+
+func _get_bimbel_provider_id() -> String:
+	if GameData.get_active_bimbel_option().is_empty():
+		if GameData.bimbel_days_left > 0 and not GameData.active_bimbel_id.is_empty():
+			push_warning(
+				"Unresolved active bimbel provider key: %s"
+				% GameData.active_bimbel_id
+			)
+		return "ruang_belajar"
+
+	match GameData.active_bimbel_id:
+		"ruangbelajar", "ruang_belajar":
+			return "ruang_belajar"
+		"ganeshapro", "ganesha_pro":
+			return "ganesha_pro"
+		"intensif":
+			return "intensif"
+		_:
+			push_warning(
+				"Unresolved active bimbel provider key: %s"
+				% GameData.active_bimbel_id
+			)
+			return "ruang_belajar"
+
+
+func _add_bimbel_provider_logo(stage: Control) -> void:
+	var provider_assets: Dictionary = BIMBEL_PROVIDER_ASSETS[
+		_get_bimbel_provider_id()
+	]
+	var logo_path := str(provider_assets["logo"])
+	if not ResourceLoader.exists(logo_path):
+		push_warning("Bimbel provider logo is missing: %s" % logo_path)
+		return
+	var logo_texture := load(logo_path) as Texture2D
+	if logo_texture == null:
+		push_warning("Bimbel provider logo could not be loaded: %s" % logo_path)
+		return
+
+	var logo := TextureRect.new()
+	logo.position = Vector2(24, 16)
+	logo.size = Vector2(176, 76)
+	logo.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo.texture = logo_texture
+	stage.add_child(logo)
+
+
+func _is_bimbel_subscription_required() -> bool:
+	return (
+		GameData.current_day >= 14
+		and GameData.get_active_bimbel_option().is_empty()
+	)
 
 
 func _clear_location_background() -> void:
