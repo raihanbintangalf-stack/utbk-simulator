@@ -2106,7 +2106,7 @@ func _roll_location_actions(location: String) -> Array:
 			pool = [
 				_make_location_action("BELAJAR DI CAFE", "book", 30.0, "−Rp 5.000 • +3 SKOR TO • +3 FOKUS", 3, 0, 0, 3, 0, -5000),
 				_make_location_action("BEDAH SOAL", "book", 30.0, "+3 SKOR TO • −5 STAMINA", 3, -5),
-				_make_location_action("PART-TIME BARISTA", "coin", 40.0 / 3.0, "+Rp 15.000 • −7 STAMINA", 0, -7, 0, 0, 0, 15000),
+				_make_location_action("PART-TIME TOKO SERBA ADA", "coin", 40.0 / 3.0, "+Rp 15.000 • −7 STAMINA", 0, -7, 0, 0, 0, 15000),
 				_make_location_action("NGOPI SANTAI", "sleep", 40.0 / 3.0, "−Rp 3.000 • +6 STAMINA • −5 STRESS", 0, 6, 0, 0, -5, -3000),
 				_make_location_action("PEREGANGAN", "muscle", 40.0 / 3.0, "+2 STAMINA", 0, 2),
 			]
@@ -2350,9 +2350,9 @@ func _scale_location_action(
 			stress_delta = roundi(lerpf(-1.0, -3.0, level_ratio))
 		"coin":
 			money_delta = roundi(lerpf(6.0, 25.0, level_ratio)) * 1000
-			var intense_work := action_title in [
+			var intense_work := _display_compatible_action_text(action_title) in [
 				"JOKI PR TEMAN",
-				"PART-TIME BARISTA",
+				"PART-TIME TOKO SERBA ADA",
 				"KERJA PARUH WAKTU",
 				"BANTU ADMIN BIMBEL",
 			]
@@ -2604,7 +2604,9 @@ func _build_night_scene(stage: Control) -> void:
 			var activity := Label.new()
 			activity.text = "%s - %s" % [
 				str(entry.get("time", "")),
-				str(entry.get("title", "Aktivitas")),
+				_display_compatible_action_text(
+					str(entry.get("title", "Aktivitas"))
+				),
 			]
 			activity.custom_minimum_size.y = 22
 			activity.add_theme_font_size_override("font_size", 12)
@@ -3120,14 +3122,18 @@ func _add_timeline_entry(container: VBoxContainer, entry: Dictionary) -> void:
 	description.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(description)
 	var action_title := Label.new()
-	action_title.text = str(entry.get("title", "Aktivitas"))
+	action_title.text = _display_compatible_action_text(
+		str(entry.get("title", "Aktivitas"))
+	)
 	action_title.add_theme_font_size_override("font_size", 11)
 	action_title.add_theme_font_override("font", _make_bold_ui_font())
 	action_title.add_theme_color_override("font_color", Color("#2D1B14"))
 	action_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	description.add_child(action_title)
 	var detail_label := Label.new()
-	detail_label.text = str(entry.get("details", ""))
+	detail_label.text = _display_compatible_action_text(
+		str(entry.get("details", ""))
+	)
 	detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail_label.add_theme_font_size_override("font_size", 10)
 	detail_label.add_theme_color_override("font_color", Color("#765A45"))
@@ -3394,8 +3400,13 @@ func _make_bold_ui_font() -> FontVariation:
 	return font
 
 
+func _display_compatible_action_text(text: String) -> String:
+	return text.replace("PART-TIME BARISTA", "PART-TIME TOKO SERBA ADA")
+
+
 func _short_action_title(title: String) -> String:
-	match title:
+	var display_title := _display_compatible_action_text(title)
+	match display_title:
 		"TIDUR DI KELAS":
 			return "TIDUR"
 		"JOKI PR TEMAN":
@@ -3408,7 +3419,9 @@ func _short_action_title(title: String) -> String:
 			return "FLASHCARD"
 		"BELAJAR DI CAFE":
 			return "BELAJAR CAFE"
-		"PART-TIME BARISTA", "KERJA PARUH WAKTU":
+		"PART-TIME TOKO SERBA ADA":
+			return "TOKO SERBA ADA"
+		"KERJA PARUH WAKTU":
 			return "PART-TIME"
 		"BANTU ADMIN BIMBEL":
 			return "BANTU ADMIN"
@@ -3684,7 +3697,7 @@ func _daily_activity_text() -> String:
 	for event in events:
 		if not event_lines.is_empty():
 			event_lines += "\n"
-		event_lines += "• " + str(event)
+		event_lines += "• " + _display_compatible_action_text(str(event))
 	return "Aktivitas:\n" + event_lines
 
 
@@ -4039,11 +4052,11 @@ func _on_location_action(action: Dictionary) -> void:
 			button.disabled = true
 
 	var category := str(action["icon"])
-	var message := str(action["log"])
+	var message := _display_compatible_action_text(str(action["log"]))
 	var score_gain := int(action["score_delta"])
 	var daily_score_delta := score_gain
 	var recorded_score_delta := score_gain
-	var timeline_title := str(action["title"])
+	var timeline_title := _display_compatible_action_text(str(action["title"]))
 	var timeline_details := str(action["details"])
 	if category == "book":
 		score_gain = randi_range(
