@@ -258,6 +258,8 @@ var _current_action_draw: Array = []
 var _game_over: bool = false
 var _marquee_needs_reset: bool = false
 var story_dialog_ui: Node
+var _story_event_check_pending: bool = false
+var _story_event_check_include_daytime: bool = false
 var _story_focus_snapshot: Array[Dictionary] = []
 var _story_action_visibility: Array[bool] = []
 var _story_focus_active: bool = false
@@ -287,6 +289,11 @@ func _on_story_event_finished(_event_id: String) -> void:
 	_restore_story_focus()
 	_refresh_ui()
 	_restore_story_background()
+	if _story_event_check_pending:
+		var include_daytime := _story_event_check_include_daytime
+		_story_event_check_pending = false
+		_story_event_check_include_daytime = false
+		call_deferred("_maybe_trigger_story_event", include_daytime)
 
 
 func _enter_story_focus() -> void:
@@ -3869,6 +3876,11 @@ func _refresh_ui() -> void:
 	_build_session_stage()
 
 
+func _refresh_ui_and_check_story_event(include_daytime: bool = true) -> void:
+	_refresh_ui()
+	_maybe_trigger_story_event(include_daytime)
+
+
 func _format_money(amount: int) -> String:
 	var digits := str(amount)
 	var grouped := ""
@@ -3943,7 +3955,18 @@ func _get_next_news_message() -> String:
 	return _pick_weighted_news()
 
 
-func _maybe_trigger_story_event() -> void:
+func _maybe_trigger_story_event(include_daytime: bool = true) -> bool:
+	if not is_instance_valid(story_dialog_ui):
+		push_warning("Story event check skipped because the dialogue UI is unavailable.")
+		return false
+	var dialog_control := story_dialog_ui as Control
+	if dialog_control != null and dialog_control.visible:
+		_story_event_check_pending = true
+		_story_event_check_include_daytime = (
+			_story_event_check_include_daytime or include_daytime
+		)
+		return true
+
 	var event_data := StoryEvents.get_event_for_day(GameData.current_day)
 	if (
 		not event_data.is_empty()
@@ -3956,12 +3979,14 @@ func _maybe_trigger_story_event() -> void:
 		)
 		_set_news("EVENT / STORY: " + str(event_data.get("title", "")))
 		story_dialog_ui.call("start_event", event_data)
-		return
+		return true
 
+	if not include_daytime:
+		return false
 	if not DAYTIME_STORY_EVENTS.has(GameData.current_hour):
-		return
+		return false
 	if randi_range(1, 100) > 35:
-		return
+		return false
 
 	var story := str(DAYTIME_STORY_EVENTS[GameData.current_hour])
 	GameData.daily_delta["events"].append("EVENT / STORY: " + story)
@@ -3971,6 +3996,7 @@ func _maybe_trigger_story_event() -> void:
 		story,
 		[{"text": "LANJUTKAN HARI", "callback": Callable()}]
 	)
+	return true
 
 
 func _on_location_action(action: Dictionary) -> void:
@@ -4082,8 +4108,7 @@ func _on_location_action(action: Dictionary) -> void:
 		awaiting_after_school_choice = true
 	elif GameData.current_hour >= 20:
 		_mc_study_session_active = false
-	call_deferred("_refresh_ui")
-	call_deferred("_maybe_trigger_story_event")
+	call_deferred("_refresh_ui_and_check_story_event")
 
 
 func _skill_display_name(category: String) -> String:
@@ -4100,6 +4125,8 @@ func _skill_display_name(category: String) -> String:
 
 func _on_sleep_next_day() -> void:
 	if _sleep_transition_active or _game_over or GameData.get_session_index() != 2:
+		return
+	if not _is_burnout() and _maybe_trigger_story_event():
 		return
 	for button in action_buttons:
 		if is_instance_valid(button):
@@ -4189,7 +4216,7 @@ func _trigger_burnout() -> void:
 	awaiting_after_school_choice = false
 	afternoon_destination = ""
 	_set_news("BURNOUT / SAKIT! Sisa aktivitas hari ini dibatalkan.")
-	call_deferred("_refresh_ui")
+	call_deferred("_refresh_ui_and_check_story_event")
 
 
 func _show_endgame() -> void:
