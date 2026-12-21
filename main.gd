@@ -174,6 +174,10 @@ const DAYTIME_STORY_EVENTS: Dictionary = {
 }
 
 const STORY_EVENT_BACKGROUND_PATHS: Dictionary = {
+	"home_dining_night": "res://assets/backgrounds/ruang_makan_malam.jpeg",
+}
+
+const STORY_EVENT_BACKGROUND_FALLBACK_PATHS: Dictionary = {
 	"home_dining_night": "res://assets/backgrounds/Ruang_Makan_Malam.svg",
 }
 
@@ -259,6 +263,7 @@ var _story_action_visibility: Array[bool] = []
 var _story_focus_active: bool = false
 var _story_background_snapshot: Dictionary = {}
 var _story_background_active: bool = false
+var _story_background_warning_logged: Dictionary = {}
 
 
 func _ready() -> void:
@@ -348,12 +353,32 @@ func _apply_story_event_background(event_data: Dictionary) -> void:
 		return
 
 	var texture_path := str(STORY_EVENT_BACKGROUND_PATHS[background_key])
-	if not ResourceLoader.exists(texture_path):
-		push_warning("Story event background texture is missing: %s" % texture_path)
-		return
-	var event_texture := load(texture_path) as Texture2D
+	var event_texture: Texture2D = null
+	if ResourceLoader.exists(texture_path):
+		event_texture = load(texture_path) as Texture2D
+
+	var fallback_path := str(
+		STORY_EVENT_BACKGROUND_FALLBACK_PATHS.get(background_key, "")
+	)
+	var used_fallback := false
+	if event_texture == null and not fallback_path.is_empty():
+		used_fallback = true
+		if ResourceLoader.exists(fallback_path):
+			event_texture = load(fallback_path) as Texture2D
+
+	if event_texture == null or used_fallback:
+		if not _story_background_warning_logged.has(background_key):
+			_story_background_warning_logged[background_key] = true
+			var warning_detail := (
+				"using fallback '%s'" % fallback_path
+				if event_texture != null
+				else "no usable fallback was found at '%s'" % fallback_path
+			)
+			push_warning(
+				"Story event background '%s' is unavailable at '%s'; %s."
+				% [background_key, texture_path, warning_detail]
+			)
 	if event_texture == null:
-		push_warning("Story event background could not be loaded: %s" % texture_path)
 		return
 
 	_story_background_snapshot = {
