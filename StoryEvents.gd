@@ -193,6 +193,7 @@ const EVENTS := {
 	"hari_55_surat_meja_makan": {
 		"id": "hari_55_surat_meja_makan",
 		"day": 55,
+		"trigger_hour": 20,
 		"title": "Surat di Meja Makan",
 		"background_key": "home_dining_night",
 		"npc_slot": "ibu",

@@ -3945,7 +3945,10 @@ func _get_next_news_message() -> String:
 
 func _maybe_trigger_story_event() -> void:
 	var event_data := StoryEvents.get_event_for_day(GameData.current_day)
-	if not event_data.is_empty():
+	if (
+		not event_data.is_empty()
+		and GameData.current_hour >= int(event_data.get("trigger_hour", 0))
+	):
 		_enter_story_focus()
 		_apply_story_event_background(event_data)
 		GameData.daily_delta["events"].append(
