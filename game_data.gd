@@ -3,6 +3,8 @@ extends Node
 const MAX_STAMINA: int = 100
 const EXERCISE_STAMINA_MULTIPLIER_LEVEL_0: float = 1.0
 const EXERCISE_STAMINA_MULTIPLIER_FLOOR: float = 0.65
+const MIN_SUBTEST_SCORE: int = 200
+const MAX_SUBTEST_SCORE: int = 1000
 
 const SNBT_DATA_PATHS: Array[String] = [
 	"res://data/utbk_simulator_data.json",
@@ -209,6 +211,8 @@ var skor_to: int:
 		skor_tryout = value
 var subtest_scores: Dictionary = {}
 var subtest_spread: Dictionary = {}
+var subtest_levels: Dictionary = {}
+var subtest_exp: Dictionary = {}
 var skill_levels: Dictionary = {"book": 0, "muscle": 0, "coin": 0}
 var skill_exp: Dictionary = {"book": 0, "muscle": 0, "coin": 0}
 var daily_delta: Dictionary = {
@@ -490,16 +494,24 @@ func train_subtest(subtest_code: String, base_gain: int) -> Dictionary:
 		push_error("UTBK subtest state is not initialized: %s" % subtest_code)
 		return {}
 
-	subtest_scores[subtest_code] = clampi(
-		int(subtest_scores[subtest_code]) + base_gain, 200, 1000
+	var previous_score := clampi(
+		int(subtest_scores[subtest_code]),
+		MIN_SUBTEST_SCORE,
+		MAX_SUBTEST_SCORE
 	)
+	var new_score := clampi(
+		previous_score + base_gain,
+		MIN_SUBTEST_SCORE,
+		MAX_SUBTEST_SCORE
+	)
+	subtest_scores[subtest_code] = new_score
 	subtest_spread[subtest_code] = maxi(4, int(subtest_spread[subtest_code]) - 2)
 	skor_to = _get_subtest_average_score()
 	var prediction := get_subtest_range(subtest_code)
 	return {
 		"min": prediction.x,
 		"max": prediction.y,
-		"gain": base_gain,
+		"gain": new_score - previous_score,
 	}
 
 
@@ -511,11 +523,16 @@ func get_subtest_range(subtest_code: String) -> Vector2i:
 		push_error("UTBK subtest state is not initialized: %s" % subtest_code)
 		return Vector2i.ZERO
 
-	var score := int(subtest_scores[subtest_code])
+	var score := clampi(
+		int(subtest_scores[subtest_code]),
+		MIN_SUBTEST_SCORE,
+		MAX_SUBTEST_SCORE
+	)
+	subtest_scores[subtest_code] = score
 	var spread := int(subtest_spread[subtest_code])
 	return Vector2i(
-		clampi(score - spread, 200, 1000),
-		clampi(score + spread, 200, 1000)
+		clampi(score - spread, MIN_SUBTEST_SCORE, MAX_SUBTEST_SCORE),
+		MAX_SUBTEST_SCORE
 	)
 
 
@@ -539,16 +556,26 @@ func get_overall_prediction_range() -> Vector2i:
 func _reset_subtest_state() -> void:
 	subtest_scores.clear()
 	subtest_spread.clear()
+	subtest_levels.clear()
+	subtest_exp.clear()
 	for subtest_code in SUBTEST_INFO:
 		subtest_scores[subtest_code] = 325 + randi_range(-10, 10)
 		subtest_spread[subtest_code] = 24
+		subtest_levels[subtest_code] = 0
+		subtest_exp[subtest_code] = 0
 	skor_to = _get_subtest_average_score()
 
 
 func _get_subtest_average_score() -> int:
 	var total := 0
 	for subtest_code in SUBTEST_INFO:
-		total += int(subtest_scores.get(subtest_code, 0))
+		var score := clampi(
+			int(subtest_scores.get(subtest_code, MIN_SUBTEST_SCORE)),
+			MIN_SUBTEST_SCORE,
+			MAX_SUBTEST_SCORE
+		)
+		subtest_scores[subtest_code] = score
+		total += score
 	return roundi(float(total) / SUBTEST_INFO.size())
 
 
@@ -556,7 +583,9 @@ func _sync_subtests_to_overall_score() -> void:
 	var score_offset := skor_tryout - _get_subtest_average_score()
 	for subtest_code in SUBTEST_INFO:
 		subtest_scores[subtest_code] = clampi(
-			int(subtest_scores[subtest_code]) + score_offset, 200, 1000
+			int(subtest_scores[subtest_code]) + score_offset,
+			MIN_SUBTEST_SCORE,
+			MAX_SUBTEST_SCORE
 		)
 	skor_tryout = _get_subtest_average_score()
 
@@ -565,7 +594,7 @@ func get_skill_level(category: String) -> int:
 	if not skill_levels.has(category):
 		push_error("Unknown skill category: %s" % category)
 		return 0
-	return int(skill_levels[category])
+	return clampi(int(skill_levels[category]), 0, 10)
 
 
 func get_skill_exp(category: String) -> int:
@@ -586,29 +615,128 @@ func get_skill_exp_needed(level: int) -> int:
 	return roundi(45.0 * pow(1.38, level))
 
 
+func migrate_legacy_subtest_progress(
+	legacy_skill_levels: Dictionary = {},
+	legacy_skill_exp: Dictionary = {}
+) -> void:
+	var source_levels := legacy_skill_levels
+	var source_exp := legacy_skill_exp
+	if source_levels.is_empty():
+		source_levels = skill_levels
+	if source_exp.is_empty():
+		source_exp = skill_exp
+
+	var legacy_level := clampi(int(source_levels.get("book", 0)), 0, 10)
+	var legacy_exp := maxi(0, int(source_exp.get("book", 0)))
+	while legacy_level < 10:
+		var legacy_required := get_skill_exp_needed(legacy_level)
+		if legacy_exp < legacy_required:
+			break
+		legacy_exp -= legacy_required
+		legacy_level += 1
+	if legacy_level >= 10:
+		legacy_exp = 0
+
+	for raw_subtest_code in SUBTEST_INFO:
+		var subtest_code := str(raw_subtest_code)
+		if not subtest_levels.has(subtest_code):
+			subtest_levels[subtest_code] = legacy_level
+		else:
+			subtest_levels[subtest_code] = clampi(
+				int(subtest_levels[subtest_code]), 0, 10
+			)
+
+		var level := int(subtest_levels[subtest_code])
+		if not subtest_exp.has(subtest_code):
+			subtest_exp[subtest_code] = legacy_exp if level == legacy_level else 0
+		if level >= 10:
+			subtest_exp[subtest_code] = 0
+		else:
+			subtest_exp[subtest_code] = clampi(
+				int(subtest_exp[subtest_code]),
+				0,
+				maxi(0, get_skill_exp_needed(level) - 1)
+			)
+
+
+func get_subtest_level(subtest_code: String) -> int:
+	if not SUBTEST_INFO.has(subtest_code):
+		push_error("Unknown UTBK subtest code: %s" % subtest_code)
+		return 0
+	migrate_legacy_subtest_progress()
+	return int(subtest_levels[subtest_code])
+
+
+func get_subtest_exp(subtest_code: String) -> int:
+	if not SUBTEST_INFO.has(subtest_code):
+		push_error("Unknown UTBK subtest code: %s" % subtest_code)
+		return 0
+	migrate_legacy_subtest_progress()
+	return int(subtest_exp[subtest_code])
+
+
+func get_subtest_exp_required(subtest_code: String) -> int:
+	var level := get_subtest_level(subtest_code)
+	if level >= 10:
+		return 0
+	return get_skill_exp_needed(level)
+
+
 func add_skill_exp(category: String, amount: int) -> bool:
-	if not skill_levels.has(category) or not skill_exp.has(category):
-		push_error("Unknown skill category: %s" % category)
+	return _add_exp_to_track(
+		skill_levels,
+		skill_exp,
+		category,
+		amount,
+		"skill category"
+	)
+
+
+func add_subtest_exp(subtest_code: String, amount: int) -> bool:
+	if not SUBTEST_INFO.has(subtest_code):
+		push_error("Unknown UTBK subtest code: %s" % subtest_code)
+		return false
+	migrate_legacy_subtest_progress()
+	return _add_exp_to_track(
+		subtest_levels,
+		subtest_exp,
+		subtest_code,
+		amount,
+		"UTBK subtest"
+	)
+
+
+func _add_exp_to_track(
+	levels: Dictionary,
+	exp_by_key: Dictionary,
+	key: String,
+	amount: int,
+	track_name: String
+) -> bool:
+	if not levels.has(key) or not exp_by_key.has(key):
+		push_error("Unknown %s progress key: %s" % [track_name, key])
 		return false
 	if amount <= 0:
-		push_error("Skill EXP amount must be positive.")
+		push_error("EXP amount must be positive for %s progress." % track_name)
 		return false
 
-	var level := int(skill_levels[category])
+	var level := clampi(int(levels[key]), 0, 10)
 	if level >= 10:
+		levels[key] = 10
+		exp_by_key[key] = 0
 		return false
-	skill_exp[category] = int(skill_exp[category]) + amount
+	exp_by_key[key] = maxi(0, int(exp_by_key[key])) + amount
 	var leveled_up := false
 	while level < 10:
 		var required := get_skill_exp_needed(level)
-		if int(skill_exp[category]) < required:
+		if int(exp_by_key[key]) < required:
 			break
-		skill_exp[category] = int(skill_exp[category]) - required
+		exp_by_key[key] = int(exp_by_key[key]) - required
 		level += 1
 		leveled_up = true
-	skill_levels[category] = level
+	levels[key] = level
 	if level >= 10:
-		skill_exp[category] = 0
+		exp_by_key[key] = 0
 	return leveled_up
 
 

@@ -2185,7 +2185,10 @@ func _roll_location_actions(location: String) -> Array:
 				break
 		if selected.is_empty():
 			break
-		var drawn_action := _scale_location_action(selected.duplicate(), location)
+		var action_copy: Dictionary = selected.duplicate()
+		if str(action_copy["icon"]) == "book":
+			action_copy["subtest_code"] = _roll_location_subtest(location)
+		var drawn_action := _scale_location_action(action_copy, location)
 		if str(drawn_action["icon"]) == "book":
 			_assign_subtest_to_action(drawn_action, location)
 		drawn_actions.append(drawn_action)
@@ -2195,10 +2198,14 @@ func _roll_location_actions(location: String) -> Array:
 
 
 func _assign_subtest_to_action(action: Dictionary, location: String) -> void:
-	var subtest_code := _roll_location_subtest(location)
+	var subtest_code := str(action.get("subtest_code", ""))
+	if subtest_code.is_empty():
+		subtest_code = _roll_location_subtest(location)
 	var subtest_info: Dictionary = GameData.SUBTEST_INFO[subtest_code]
 	var topic_level := clampi(
-		int(action.get("level", GameData.get_skill_level("book"))), 0, 10
+		int(action.get("level", GameData.get_subtest_level(subtest_code))),
+		0,
+		10
 	)
 	var topic_name := GameData.get_subtest_topic(subtest_code, topic_level)
 	var prediction := GameData.get_subtest_range(subtest_code)
@@ -2217,13 +2224,12 @@ func _assign_subtest_to_action(action: Dictionary, location: String) -> void:
 		action["tooltip_text"] = str(action["tooltip_text"]).replace(
 			previous_details, str(action["details"])
 		)
-	action["tooltip_text"] += "\n%s • Lv. %d: %s\nPrediksi %s: %d ~ %d" % [
+	action["tooltip_text"] += "\n%s • Lv. %d: %s\nEstimasi terendah %s: %d ~ 1000" % [
 		str(subtest_info["name"]),
 		topic_level,
 		topic_name,
 		subtest_code,
 		prediction.x,
-		prediction.y,
 	]
 
 
@@ -2318,7 +2324,12 @@ func _scale_location_action(
 	var icon_kind := str(action["icon"])
 	var level := 0
 	var level_ratio := 0.0
-	if icon_kind != "sleep":
+	if icon_kind == "book" and action.has("subtest_code"):
+		level = clampi(
+			GameData.get_subtest_level(str(action["subtest_code"])), 0, 10
+		)
+		level_ratio = float(level) / 10.0
+	elif icon_kind != "sleep":
 		level = clampi(GameData.get_skill_level(icon_kind), 0, 10)
 		level_ratio = float(level) / 10.0
 
@@ -2440,11 +2451,16 @@ func _scale_location_action(
 	action["tooltip_text"] = action["details"]
 	if icon_kind != "sleep":
 		var required_exp := GameData.get_skill_exp_required(icon_kind)
+		var current_exp := GameData.get_skill_exp(icon_kind)
+		if icon_kind == "book" and action.has("subtest_code"):
+			var subtest_code := str(action["subtest_code"])
+			required_exp = GameData.get_subtest_exp_required(subtest_code)
+			current_exp = GameData.get_subtest_exp(subtest_code)
 		if level >= 10:
 			action["tooltip_text"] += "\nLv. 10 • EXP: MAX / MAX"
 		else:
 			action["tooltip_text"] += "\nLv. %d • EXP: %d / %d" % [
-				level, GameData.get_skill_exp(icon_kind), required_exp
+				level, current_exp, required_exp
 			]
 		if icon_kind == "muscle":
 			action["tooltip_text"] += "\nEfisiensi stamina latihan: %d%% lebih hemat dari Lv. 0" % [
@@ -2853,8 +2869,7 @@ func _build_night_scene_dashboard_legacy(stage: Control) -> void:
 	skill_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left_column.add_child(skill_strip)
 	var skill_label := Label.new()
-	skill_label.text = "Belajar Lv.%d  •  Olahraga Lv.%d  •  Kerja Lv.%d" % [
-		GameData.get_skill_level("book"),
+	skill_label.text = "7 Subtes Terpisah  •  Olahraga Lv.%d  •  Kerja Lv.%d" % [
 		GameData.get_skill_level("muscle"),
 		GameData.get_skill_level("coin"),
 	]
@@ -3389,14 +3404,24 @@ func _make_action_button(
 		progress_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		progress_bar.show_percentage = false
 		var skill_level := int(action["level"])
+		var current_exp := GameData.get_skill_exp(icon_kind)
+		var required_exp := GameData.get_skill_exp_required(icon_kind)
+		if icon_kind == "book" and not subtest_code.is_empty():
+			skill_level = GameData.get_subtest_level(subtest_code)
+			current_exp = GameData.get_subtest_exp(subtest_code)
+			required_exp = GameData.get_subtest_exp_required(subtest_code)
 		if skill_level >= 10:
 			progress_bar.max_value = 100.0
 			progress_bar.value = 100.0
+			progress_bar.tooltip_text = "Lv. 10 • EXP: MAX / MAX"
 		else:
 			progress_bar.max_value = maxf(
-				1.0, float(GameData.get_skill_exp_required(icon_kind))
+				1.0, float(required_exp)
 			)
-			progress_bar.value = float(GameData.get_skill_exp(icon_kind))
+			progress_bar.value = float(current_exp)
+			progress_bar.tooltip_text = "Lv. %d • EXP: %d / %d" % [
+				skill_level, current_exp, required_exp
+			]
 		progress_bar.add_theme_stylebox_override(
 			"background", _panel_style(normal_color, border_color, 1, 4, 0)
 		)
@@ -3881,9 +3906,8 @@ func _update_ui() -> void:
 	score_label.visible = session_index != 2
 	if score_label.visible:
 		var prediction := GameData.get_overall_prediction_range()
-		score_label.text = "PREDIKSI: %d ~ %d\nRincian 7 Subtes" % [
+			score_label.text = "EST. TERENDAH: %d ~ 1000\nRincian 7 Subtes" % [
 			prediction.x,
-			prediction.y,
 		]
 	_apply_player_portrait_mood()
 	_update_mc_expression()
@@ -4072,7 +4096,7 @@ func _on_location_action(action: Dictionary) -> void:
 		)
 		var subtest_code := str(action.get("subtest_code", "PU"))
 		var topic_level := clampi(
-			int(action.get("topic_level", action.get("level", GameData.get_skill_level("book")))),
+			int(action.get("topic_level", action.get("level", GameData.get_subtest_level(subtest_code)))),
 			0,
 			10
 		)
@@ -4086,8 +4110,9 @@ func _on_location_action(action: Dictionary) -> void:
 				if is_instance_valid(button):
 					button.disabled = false
 			return
+		score_gain = int(training_result["gain"])
 		daily_score_delta = GameData.skor_to - previous_score
-		message = "[%s • Lv. %d: %s] %s: +%d poin %s! (Prediksi Skor: %d ~ %d)" % [
+		message = "[%s • Lv. %d: %s] %s: +%d poin %s! (Estimasi terendah: %d ~ 1000)" % [
 			subtest_code,
 			topic_level,
 			topic_name,
@@ -4095,19 +4120,17 @@ func _on_location_action(action: Dictionary) -> void:
 			score_gain,
 			subtest_code,
 			int(training_result["min"]),
-			int(training_result["max"]),
 		]
 		timeline_title = "[%s] %s • %s" % [
 			subtest_code,
 			str(action["title"]),
 			topic_name,
 		]
-		timeline_details = "Lv. %d • +%d poin %s! • Prediksi Skor: %d ~ %d" % [
+		timeline_details = "Lv. %d • +%d poin %s! • Estimasi terendah: %d ~ 1000" % [
 			topic_level,
 			score_gain,
 			subtest_code,
 			int(training_result["min"]),
-			int(training_result["max"]),
 		]
 
 	_mc_study_session_active = category == "book"
@@ -4137,13 +4160,31 @@ func _on_location_action(action: Dictionary) -> void:
 		_queue_breaking_news(message)
 	else:
 		_set_news(message)
-	if category != "sleep" and GameData.add_skill_exp(category, 10):
-		var skill_name := _skill_display_name(category)
-		var level := GameData.get_skill_level(category)
-		var announcement := "[LEVEL UP!] Skill %s naik ke Lv. %d! Output makin mantap & hemat tenaga!" % [
-			skill_name,
-			level,
-		]
+	var leveled_up := false
+	var progress_name := ""
+	var progress_level := 0
+	if category == "book":
+		var trained_subtest := str(action.get("subtest_code", ""))
+		if not trained_subtest.is_empty():
+			leveled_up = GameData.add_subtest_exp(trained_subtest, 10)
+			progress_name = "Subtes %s" % trained_subtest
+			progress_level = GameData.get_subtest_level(trained_subtest)
+	elif category != "sleep":
+		leveled_up = GameData.add_skill_exp(category, 10)
+		progress_name = _skill_display_name(category)
+		progress_level = GameData.get_skill_level(category)
+	if leveled_up:
+		var announcement := ""
+		if category == "book":
+			announcement = "[LEVEL UP!] %s naik ke Lv. %d!" % [
+				progress_name,
+				progress_level,
+			]
+		else:
+			announcement = "[LEVEL UP!] Skill %s naik ke Lv. %d! Output makin mantap & hemat tenaga!" % [
+				progress_name,
+				progress_level,
+			]
 		_queue_breaking_news(announcement)
 	if _is_burnout():
 		_trigger_burnout()
@@ -4550,15 +4591,12 @@ func _open_subtest_report() -> void:
 	heading.add_theme_color_override("font_color", Color("#2D1B14"))
 	content.add_child(heading)
 
-	var target_passing_grade := 1000
-	var target_description := "Belum ada target PG dipilih; bar dibandingkan dengan batas skor 1000."
-	if not GameData.selected_majors.is_empty():
-		target_passing_grade = maxi(
-			1, int(GameData.selected_majors[0].get("passing_grade", 1000))
-		)
-		target_description = "Target Passing Grade: %d • Bar menunjukkan skor subtes dibanding target." % target_passing_grade
+	var overall_prediction := GameData.get_overall_prediction_range()
+	var estimate_description := "Estimasi terendah keseluruhan: %d ~ 1000 • Bar menunjukkan skor saat ini." % [
+		overall_prediction.x,
+	]
 	var target_label := Label.new()
-	target_label.text = target_description
+	target_label.text = estimate_description
 	target_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	target_label.add_theme_font_size_override("font_size", 12)
 	target_label.add_theme_color_override("font_color", Color("#6B5140"))
@@ -4577,7 +4615,7 @@ func _open_subtest_report() -> void:
 	for subtest_code in GameData.SUBTEST_INFO:
 		var subtest_info: Dictionary = GameData.SUBTEST_INFO[subtest_code]
 		_add_subtest_report_row(
-			report_rows, str(subtest_code), subtest_info, target_passing_grade
+			report_rows, str(subtest_code), subtest_info
 		)
 
 	var close_button := Button.new()
@@ -4599,12 +4637,18 @@ func _open_subtest_report() -> void:
 func _add_subtest_report_row(
 	container: VBoxContainer,
 	subtest_code: String,
-	subtest_info: Dictionary,
-	target_passing_grade: int
+	subtest_info: Dictionary
 ) -> void:
 	var signature_color := Color(str(subtest_info["color"]))
-	var score := int(GameData.subtest_scores.get(subtest_code, 0))
 	var prediction := GameData.get_subtest_range(subtest_code)
+	var score := clampi(
+		int(GameData.subtest_scores.get(subtest_code, 0)),
+		GameData.MIN_SUBTEST_SCORE,
+		GameData.MAX_SUBTEST_SCORE
+	)
+	var level := GameData.get_subtest_level(subtest_code)
+	var current_exp := GameData.get_subtest_exp(subtest_code)
+	var required_exp := GameData.get_subtest_exp_required(subtest_code)
 	var row := PanelContainer.new()
 	row.custom_minimum_size.y = 56
 	row.add_theme_stylebox_override(
@@ -4647,7 +4691,7 @@ func _add_subtest_report_row(
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(name_label)
 	var range_label := Label.new()
-	range_label.text = "%d ~ %d" % [prediction.x, prediction.y]
+	range_label.text = "%d ~ 1000" % prediction.x
 	range_label.custom_minimum_size.x = 112
 	range_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	range_label.add_theme_font_size_override("font_size", 12)
@@ -4657,7 +4701,14 @@ func _add_subtest_report_row(
 	header.add_child(range_label)
 
 	var score_label := Label.new()
-	score_label.text = "Skor %d / PG %d" % [score, target_passing_grade]
+	var exp_text := "MAX / MAX" if level >= 10 else "%d / %d" % [
+		current_exp, required_exp
+	]
+	score_label.text = "Lv. %d • EXP: %s • Skor %d" % [
+		level,
+		exp_text,
+		score,
+	]
 	score_label.add_theme_font_size_override("font_size", 10)
 	score_label.add_theme_color_override("font_color", Color("#6B5140"))
 	score_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4665,8 +4716,8 @@ func _add_subtest_report_row(
 	var progress := ProgressBar.new()
 	progress.custom_minimum_size = Vector2(0, 8)
 	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	progress.max_value = target_passing_grade
-	progress.value = clampi(score, 0, target_passing_grade)
+	progress.max_value = GameData.MAX_SUBTEST_SCORE
+	progress.value = clampi(score, 0, GameData.MAX_SUBTEST_SCORE)
 	progress.show_percentage = false
 	progress.add_theme_stylebox_override(
 		"background", _panel_style(Color("#EADCC0"), signature_color, 1, 4, 0)
