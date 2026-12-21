@@ -147,6 +147,9 @@ const GYM_MEMBERSHIP_OPTIONS: Array[Dictionary] = [
 	},
 ]
 
+const EXERCISE_STAMINA_COST_MULTIPLIER: float = 2.0
+const WORK_STAMINA_COST_MULTIPLIER: float = 2.0
+
 
 const UTBK_NEWS: Array[String] = [
 	"BREAKING: Pendaftar SNBT tembus 800 ribu peserta! Persaingan semakin ketat!",
@@ -2385,6 +2388,17 @@ func _scale_location_action(
 			if stress_delta < 0:
 				stress_delta = roundi(float(stress_delta) * 1.5)
 			focus_delta += 5
+	if stamina_delta < 0:
+		var stamina_cost_multiplier := 1.0
+		match icon_kind:
+			"muscle":
+				stamina_cost_multiplier = EXERCISE_STAMINA_COST_MULTIPLIER
+			"coin":
+				stamina_cost_multiplier = WORK_STAMINA_COST_MULTIPLIER
+		if stamina_cost_multiplier != 1.0:
+			stamina_delta = roundi(
+				float(stamina_delta) * stamina_cost_multiplier
+			)
 	if icon_kind == "book":
 		var bimbel_option := GameData.get_active_bimbel_option()
 		if not bimbel_option.is_empty():
