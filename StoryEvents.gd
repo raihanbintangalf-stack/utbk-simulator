@@ -64,7 +64,22 @@ func format_text(raw_text: String) -> String:
 		.replace("{sohib}", get_npc_name("sohib")) \
 		.replace("{rival}", get_npc_name("rival")) \
 		.replace("{osis}", get_npc_name("osis")) \
-		.replace("{nama_mc}", mc_name)
+		.replace("{nama_mc}", mc_name) \
+		.replace("{target_pilihan_1}", get_choice_one_target_text())
+
+func get_choice_one_target_text() -> String:
+	if GameData.selected_majors.is_empty():
+		return "target yang kuimpikan"
+	var choice_one: Dictionary = GameData.selected_majors[0]
+	var university := str(choice_one.get("ptn", "")).strip_edges()
+	var program := str(choice_one.get("prodi", "")).strip_edges()
+	if university.is_empty() and program.is_empty():
+		return "target yang kuimpikan"
+	if university.is_empty():
+		return program
+	if program.is_empty():
+		return university
+	return "%s di %s" % [program, university]
 
 func add_affinity(slot: String, amount: int) -> void:
 	if npc_affinity.has(slot):
@@ -96,6 +111,45 @@ func mark_event_triggered(event_id: String) -> void:
 		triggered_events.append(event_id)
 
 const EVENTS := {
+	"day_1_prologue": {
+		"id": "day_1_prologue",
+		"day": 1,
+		"title": "Awal Perjuangan",
+		"allow_skip": true,
+		"lines": [
+			{
+				"speaker": "{nama_mc}",
+				"text": "Dulu, selama SMA, aku lebih sering jadi penonton. Lomba atau kompetisi? Jarang sekali kuikuti.",
+				"mc_expression": "normal"
+			},
+			{
+				"speaker": "{nama_mc}",
+				"text": "Belajarku juga nggak pernah konsisten; sering kubilang nanti, lalu besoknya mengulang alasan yang sama.",
+				"mc_expression": "normal"
+			},
+			{
+				"speaker": "{nama_mc}",
+				"text": "Sampai akhirnya aku sadar: UTBK tinggal H-100. Waktu yang tersisa tak sepanjang yang kubayangkan.",
+				"mc_expression": "stressed"
+			},
+			{
+				"speaker": "{nama_mc}",
+				"text": "Pilihan pertamaku adalah {target_pilihan_1}. Aku ingin membuktikan bahwa tujuan itu bukan sekadar angan.",
+				"mc_expression": "normal"
+			},
+			{
+				"speaker": "{nama_mc}",
+				"text": "Tiap subtes punya levelnya sendiri menuju skor 1000, sementara stamina mentok di 100. Aku harus mengatur tenaga dan belajar sedikit demi sedikit.",
+				"mc_expression": "focused"
+			},
+			{
+				"speaker": "{nama_mc}",
+				"text": "RuangBelajar jadi teman uji cobaku sampai Hari 14. Mulai hari ini: aku nggak bisa terus begini.",
+				"mc_expression": "focused"
+			}
+		],
+		"choices": []
+	},
 	"hari_28_dilema_panitia": {
 		"id": "hari_28_dilema_panitia",
 		"day": 28,

@@ -10,6 +10,7 @@ signal event_finished(event_id: String)
 @onready var choices_container: HBoxContainer = $Panel/VBox/ContentRow/ContentColumn/ChoicesContainer
 @onready var next_button: Button = $Panel/VBox/ContentRow/ContentColumn/NextButton
 @onready var transition_fade: ColorRect = $TransitionFade
+var skip_button: Button
 
 @export var portrait_textures: Dictionary = {} # key: "nadia_happy", "clara_sad", dll.
 
@@ -130,6 +131,21 @@ func _ready() -> void:
 	visibility_changed.connect(_on_visibility_changed)
 	next_button.pressed.connect(_on_next_pressed)
 	_style_dialog_button(next_button)
+	skip_button = Button.new()
+	skip_button.text = "Skip"
+	skip_button.tooltip_text = "Lewati prolog"
+	skip_button.anchor_left = 0.91
+	skip_button.anchor_top = 0.66
+	skip_button.anchor_right = 0.975
+	skip_button.anchor_bottom = 0.70
+	skip_button.custom_minimum_size = Vector2(68, 24)
+	skip_button.add_theme_font_size_override("font_size", 11)
+	skip_button.z_index = 10
+	skip_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	skip_button.visible = false
+	skip_button.pressed.connect(_on_skip_pressed)
+	_style_dialog_button(skip_button)
+	add_child(skip_button)
 
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
@@ -150,6 +166,7 @@ func start_event(event_data: Dictionary) -> void:
 	dialog_label.text = ""
 	_clear_choices()
 	_clear_portraits()
+	skip_button.visible = false
 	transition_fade.color = Color(0.0, 0.0, 0.0, 0.0)
 	transition_fade.visible = true
 	_event_transition_active = true
@@ -166,6 +183,7 @@ func start_event(event_data: Dictionary) -> void:
 	await fade_out.finished
 	transition_fade.visible = false
 	_event_transition_active = false
+	skip_button.visible = _is_skip_allowed()
 
 func _show_current_line() -> void:
 	var lines: Array = current_event.get("lines", [])
@@ -180,7 +198,12 @@ func _show_current_line() -> void:
 			str(item.get("mc_expression", current_event.get("mc_expression", "")))
 		)
 		next_button.visible = true
-		next_button.text = "Lanjut"
+		next_button.text = (
+			"Selesai"
+			if current_event.get("choices", []).is_empty()
+			and line_index >= lines.size() - 1
+			else "Lanjut"
+		)
 	else:
 		next_button.visible = false
 		_populate_choices()
@@ -198,6 +221,9 @@ func _populate_choices() -> void:
 		_style_dialog_button(btn)
 		btn.pressed.connect(_on_choice_selected.bind(ch))
 		choices_container.add_child(btn)
+	if choices.is_empty():
+		next_button.visible = true
+		next_button.text = "Selesai"
 
 func _on_choice_selected(choice: Dictionary) -> void:
 	_clear_choices()
@@ -228,8 +254,30 @@ func _on_next_pressed() -> void:
 		else:
 			_finish_event()
 		return
+	var lines: Array = current_event.get("lines", [])
+	var choices: Array = current_event.get("choices", [])
+	if choices.is_empty() and line_index >= lines.size() - 1:
+		_finish_event()
+		return
 	line_index += 1
 	_show_current_line()
+
+func _on_skip_pressed() -> void:
+	if (
+		_event_transition_active
+		or not is_instance_valid(skip_button)
+		or not skip_button.visible
+		or not _is_skip_allowed()
+	):
+		return
+	_finish_event()
+
+
+func _is_skip_allowed() -> bool:
+	return (
+		str(current_event.get("id", "")) == "day_1_prologue"
+		and bool(current_event.get("allow_skip", false))
+	)
 
 
 func _show_npc_reply() -> void:
@@ -255,6 +303,7 @@ func _finish_event() -> void:
 	var ev_id := str(current_event.get("id", ""))
 	StoryEvents.mark_event_triggered(ev_id)
 	visible = false
+	skip_button.visible = false
 	_stop_typewriter()
 	_clear_choices()
 	_clear_portraits()

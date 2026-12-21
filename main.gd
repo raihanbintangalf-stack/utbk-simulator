@@ -280,6 +280,8 @@ func _ready() -> void:
 	_build_ui()
 	_setup_story_dialog_ui()
 	_update_ui()
+	if GameData.current_day == 1:
+		call_deferred("_start_day_one_prologue")
 
 
 func _setup_story_dialog_ui() -> void:
@@ -4021,6 +4023,7 @@ func _maybe_trigger_story_event(include_daytime: bool = true) -> bool:
 	if not is_instance_valid(story_dialog_ui):
 		push_warning("Story event check skipped because the dialogue UI is unavailable.")
 		return false
+
 	var dialog_control := story_dialog_ui as Control
 	if dialog_control != null and dialog_control.visible:
 		_enter_story_focus()
@@ -4060,6 +4063,15 @@ func _maybe_trigger_story_event(include_daytime: bool = true) -> bool:
 		[{"text": "LANJUTKAN HARI", "callback": Callable()}]
 	)
 	return true
+
+
+func _start_day_one_prologue() -> void:
+	if (
+		GameData.current_day != 1
+		or StoryEvents.triggered_events.has("day_1_prologue")
+	):
+		return
+	_maybe_trigger_story_event()
 
 
 func _has_eligible_story_event() -> bool:

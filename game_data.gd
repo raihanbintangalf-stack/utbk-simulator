@@ -871,7 +871,7 @@ func apply_origin_bonus(origin: String) -> void:
 
 
 func _reset_core_stats() -> void:
-	current_day = -2 
+	current_day = 1 
 	max_days = 100
 	stamina = MAX_STAMINA
 	fokus = 70
