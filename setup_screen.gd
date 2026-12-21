@@ -104,12 +104,12 @@ const ORIGINS: Array[Dictionary] = [
 	{
 		"id": "gap_year",
 		"title": "Pejuang Gap Year",
-		"summary": "+80 Skor Awal, -15 Max Stamina",
+		"summary": "+80 Skor Awal, -15 Stamina",
 	},
 	{
 		"id": "warnet",
 		"title": "Anak Warnet Tobat",
-		"summary": "+10 Stamina, +10 Fokus, -30 Skor Awal",
+		"summary": "Stamina penuh (100), +10 Fokus, -30 Skor Awal",
 	},
 ]
 

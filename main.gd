@@ -149,6 +149,7 @@ const GYM_MEMBERSHIP_OPTIONS: Array[Dictionary] = [
 
 const EXERCISE_STAMINA_COST_MULTIPLIER: float = 2.0
 const WORK_STAMINA_COST_MULTIPLIER: float = 2.0
+const BASE_EXERCISE_STAMINA_COST: int = 10
 
 
 const UTBK_NEWS: Array[String] = [
@@ -2099,7 +2100,7 @@ func _roll_location_actions(location: String) -> Array:
 			]
 		"taman_gym":
 			pool = [
-				_make_location_action("ANGKAT BEBAN", "muscle", 32.5, "+1 MAX STAMINA • −5 STAMINA", 0, -5, 1),
+				_make_location_action("ANGKAT BEBAN", "muscle", 32.5, "−5 STAMINA", 0, -5),
 				_make_location_action("JOGGING SORE", "muscle", 32.5, "+3 STAMINA • −5 STRESS", 0, 3, 0, 0, -5),
 				_make_location_action("BERSIH-BERSIH GYM", "coin", 35.0 / 3.0, "+Rp 12.000 • −6 STAMINA", 0, -6, 0, 0, 0, 12000),
 				_make_location_action("TIDURAN DI TAMAN", "sleep", 35.0 / 3.0, "+7 STAMINA • −4 STRESS", 0, 7, 0, 0, -4),
@@ -2131,7 +2132,7 @@ func _roll_location_actions(location: String) -> Array:
 			pool = [
 				_make_location_action("KERJA PARUH WAKTU", "coin", 30.0, "+Rp 15.000 • −7 STAMINA • +3 STRESS", 0, -7, 0, 0, 3, 15000),
 				_make_location_action("JAGA STAND", "coin", 30.0, "+Rp 12.000 • −5 STAMINA", 0, -5, 0, 0, 0, 12000),
-				_make_location_action("LARI SORE", "muscle", 40.0 / 3.0, "+1 MAX STAMINA • −5 STAMINA", 0, -5, 1),
+				_make_location_action("LARI SORE", "muscle", 40.0 / 3.0, "−5 STAMINA", 0, -5),
 				_make_location_action("ISTIRAHAT HALTE", "sleep", 40.0 / 3.0, "+6 STAMINA", 0, 6),
 				_make_location_action("BACA CATATAN", "book", 40.0 / 3.0, "+2 SKOR TO", 2),
 			]
@@ -2348,8 +2349,7 @@ func _scale_location_action(
 				lerpf(study_stress_start, study_stress_end, level_ratio)
 			)
 		"muscle":
-			var high_level_recovery := 4 if stamina_delta > 0 else 2
-			stamina_delta = roundi(lerpf(-10.0, float(high_level_recovery), level_ratio))
+			stamina_delta = -BASE_EXERCISE_STAMINA_COST
 			stress_delta = roundi(lerpf(-1.0, -3.0, level_ratio))
 		"coin":
 			money_delta = roundi(lerpf(6.0, 25.0, level_ratio)) * 1000
@@ -2446,6 +2446,10 @@ func _scale_location_action(
 			action["tooltip_text"] += "\nLv. %d • EXP: %d / %d" % [
 				level, GameData.get_skill_exp(icon_kind), required_exp
 			]
+		if icon_kind == "muscle":
+			action["tooltip_text"] += "\nEfisiensi stamina latihan: %d%% lebih hemat dari Lv. 0" % [
+				GameData.get_exercise_stamina_discount_percent(),
+			]
 	return action
 
 
@@ -2453,7 +2457,6 @@ func _format_action_stat_preview(action: Dictionary) -> String:
 	var parts := PackedStringArray()
 	var score_delta := int(action["score_delta"])
 	var stamina_delta := int(action["stamina_delta"])
-	var max_stamina_delta := int(action["max_stamina_delta"])
 	var focus_delta := int(action["focus_delta"])
 	var stress_delta := int(action["stress_delta"])
 	var money_delta := int(action["money_delta"])
@@ -2466,8 +2469,6 @@ func _format_action_stat_preview(action: Dictionary) -> String:
 		parts.append("%s SKOR TO" % _format_signed(score_delta))
 	if stamina_delta != 0:
 		parts.append("%s STAMINA" % _format_signed(stamina_delta))
-	if max_stamina_delta != 0:
-		parts.append("%s MAX STAMINA" % _format_signed(max_stamina_delta))
 	if focus_delta != 0:
 		parts.append("%s FOKUS" % _format_signed(focus_delta))
 	if stress_delta != 0:
@@ -2839,7 +2840,7 @@ func _build_night_scene_dashboard_legacy(stage: Control) -> void:
 	left_column.add_child(stats_grid)
 	_add_summary_stat(stats_grid, "Skor TO", _format_signed(int(delta.get("skor", 0))), int(delta.get("skor", 0)))
 	_add_summary_stat(stats_grid, "Stamina", _format_signed(int(delta.get("stamina", 0))), int(delta.get("stamina", 0)))
-	_add_summary_stat(stats_grid, "Max Stamina", _format_signed(int(delta.get("max_stamina", 0))), int(delta.get("max_stamina", 0)))
+	_add_summary_stat(stats_grid, "Stamina Cap", str(GameData.MAX_STAMINA), 0)
 	_add_summary_stat(stats_grid, "Fokus", _format_signed(int(delta.get("fokus", 0))), int(delta.get("fokus", 0)))
 	_add_summary_stat(stats_grid, "Stress", _format_signed(int(delta.get("stress", 0))), int(delta.get("stress", 0)), true)
 	_add_summary_stat(stats_grid, "Uang", _format_money_delta(int(delta.get("uang", 0))), int(delta.get("uang", 0)))
@@ -3450,7 +3451,6 @@ func _short_action_title(title: String) -> String:
 func _primary_reward_text(action: Dictionary) -> String:
 	var icon_kind := str(action["icon"])
 	var stamina_delta := int(action["stamina_delta"])
-	var max_stamina_delta := int(action["max_stamina_delta"])
 	var stress_delta := int(action["stress_delta"])
 	match icon_kind:
 		"book":
@@ -3466,17 +3466,10 @@ func _primary_reward_text(action: Dictionary) -> String:
 				_format_signed(stress_delta),
 			]
 		"muscle":
-			if max_stamina_delta > 0:
-				return "%s Max • %s Stress" % [
-					_format_signed(max_stamina_delta),
-					_format_signed(stress_delta),
-				]
-			if stamina_delta > 0:
-				return "%s Stamina • %s Stress" % [
-					_format_signed(stamina_delta),
-					_format_signed(stress_delta),
-				]
-			return "%s Stress • Fisik+" % _format_signed(stress_delta)
+			return "%s Stamina • %s Stress" % [
+				_format_signed(stamina_delta),
+				_format_signed(stress_delta),
+			]
 		"sleep":
 			return "%s Stamina • %s Stress" % [
 				_format_signed(stamina_delta),
@@ -3874,8 +3867,8 @@ func _update_ui() -> void:
 		]
 	target_label.text = "TARGET MAJOR: %s" % target_name
 
-	stamina_value_label.text = "STAMINA: %d / %d" % [GameData.stamina, GameData.max_stamina]
-	stamina_bar.max_value = maxi(1, GameData.max_stamina)
+	stamina_value_label.text = "STAMINA: %d / %d" % [GameData.stamina, GameData.MAX_STAMINA]
+	stamina_bar.max_value = GameData.MAX_STAMINA
 	stamina_bar.value = GameData.stamina
 	focus_value_label.text = "FOKUS: %d%%" % GameData.fokus
 	focus_bar.max_value = 100
@@ -4261,7 +4254,7 @@ func _is_burnout() -> bool:
 func _trigger_burnout() -> void:
 	if _story_lock_active:
 		return
-	var recovered_stamina := mini(50, maxi(1, GameData.max_stamina))
+	var recovered_stamina := mini(50, GameData.MAX_STAMINA)
 	GameData.record_daily_change(
 		0,
 		recovered_stamina - GameData.stamina,

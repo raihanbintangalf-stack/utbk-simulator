@@ -1,5 +1,9 @@
 extends Node
 
+const MAX_STAMINA: int = 100
+const EXERCISE_STAMINA_MULTIPLIER_LEVEL_0: float = 1.0
+const EXERCISE_STAMINA_MULTIPLIER_FLOOR: float = 0.65
+
 const SNBT_DATA_PATHS: Array[String] = [
 	"res://data/utbk_simulator_data.json",
 	"res://utbk_simulator_data.json",
@@ -191,8 +195,9 @@ var current_time_str: String:
 	set(value):
 		current_hour = value.get_slice(":", 0).to_int()
 var max_days: int = 100
-var stamina: int = 100
-var max_stamina: int = 100
+var stamina: int = MAX_STAMINA:
+	set(value):
+		stamina = clampi(value, 0, MAX_STAMINA)
 var fokus: int = 70
 var stress: int = 10
 var uang_saku: int = 50000
@@ -608,8 +613,38 @@ func add_skill_exp(category: String, amount: int) -> bool:
 
 
 func get_stamina_cost_multiplier() -> float:
+	var exercise_progress := get_exercise_progress_ratio()
+	return clampf(
+		lerpf(
+			EXERCISE_STAMINA_MULTIPLIER_LEVEL_0,
+			EXERCISE_STAMINA_MULTIPLIER_FLOOR,
+			exercise_progress
+		),
+		EXERCISE_STAMINA_MULTIPLIER_FLOOR,
+		EXERCISE_STAMINA_MULTIPLIER_LEVEL_0
+	)
+
+
+func get_exercise_progress_ratio() -> float:
 	var muscle_level := clampi(get_skill_level("muscle"), 0, 10)
-	return lerpf(1.5, 0.2, float(muscle_level) / 10.0)
+	if muscle_level >= 10:
+		return 1.0
+	var required_exp := get_skill_exp_needed(muscle_level)
+	if required_exp <= 0:
+		return float(muscle_level) / 10.0
+	var current_exp := clampi(get_skill_exp("muscle"), 0, required_exp)
+	return clampf(
+		(float(muscle_level) + float(current_exp) / required_exp) / 10.0,
+		0.0,
+		1.0
+	)
+
+
+func get_exercise_stamina_discount_percent() -> int:
+	var discount := 1.0 - (
+		get_stamina_cost_multiplier() / EXERCISE_STAMINA_MULTIPLIER_LEVEL_0
+	)
+	return roundi(clampf(discount, 0.0, 1.0) * 100.0)
 
 
 func reset_daily_delta() -> void:
@@ -639,7 +674,7 @@ func apply_event_stats(stats: Dictionary) -> void:
 		var amount := int(raw_amount)
 		match str(stat_name):
 			"stamina":
-				stamina = clampi(stamina + amount, 0, maxi(0, max_stamina))
+				stamina = clampi(stamina + amount, 0, MAX_STAMINA)
 			"fokus":
 				fokus = clampi(fokus + amount, 0, 100)
 			"stress":
@@ -665,20 +700,22 @@ func record_daily_change(
 	log_msg: String
 ) -> void:
 	var previous_stamina := stamina
-	var previous_max_stamina := max_stamina
 	var previous_fokus := fokus
 	var previous_stress := stress
 
+	if max_stam_d != 0:
+		push_warning(
+			"Ignoring max stamina change (%d); the cap is fixed at %d."
+			% [max_stam_d, MAX_STAMINA]
+		)
 	skor_tryout += skor_d
-	max_stamina = maxi(1, max_stamina + max_stam_d)
-	stamina = clampi(stamina + stam_d, 0, max_stamina)
+	stamina = clampi(stamina + stam_d, 0, MAX_STAMINA)
 	fokus = clampi(fokus + fok_d, 0, 100)
 	stress = clampi(stress + str_d, 0, 100)
 	uang_saku += uang_d
 
 	daily_delta["skor"] += skor_d
 	daily_delta["stamina"] += stamina - previous_stamina
-	daily_delta["max_stamina"] += max_stamina - previous_max_stamina
 	daily_delta["fokus"] += fokus - previous_fokus
 	daily_delta["stress"] += stress - previous_stress
 	daily_delta["uang"] += uang_d
@@ -697,10 +734,9 @@ func apply_origin_bonus(origin: String) -> void:
 		"gap_year":
 			skor_tryout = 530
 			stamina = 85
-			max_stamina = 85
 			uang_saku = 35000
 		"warnet":
-			stamina = 110
+			stamina = MAX_STAMINA
 			fokus = 80
 			skor_tryout = 420
 	_sync_subtests_to_overall_score()
@@ -709,8 +745,7 @@ func apply_origin_bonus(origin: String) -> void:
 func _reset_core_stats() -> void:
 	current_day = -2 
 	max_days = 100
-	stamina = 100
-	max_stamina = 100
+	stamina = MAX_STAMINA
 	fokus = 70
 	stress = 10
 	uang_saku = 50000
